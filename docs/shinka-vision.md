@@ -92,8 +92,8 @@ LearnHarness's graph stores objective propositions and reasoning chains. It reco
 | --- | --- |
 | What a chunk is | One short compressed statement over a subgraph, linking **down** to the propositions and chains it packs. A new, higher level above propositions. Chunks can contain other chunks. |
 | What it represents | **The learner's own achieved compression**, not objective content structure. This deliberately breaks LearnHarness's rule that the graph stores no learner state. |
-| When it forms | When a plan node is completed. The learner writes the chunk **in one sentence, in their own words**, and the teacher checks that it is correct. |
-| If the sentence does not hold | The teacher points at the flaw without writing the correct version, repairs the understanding if needed, and the learner rewrites it. The chunk is saved only once it holds, and always in the learner's own words. |
+| When it forms | At a **milestone**: one of the few plan nodes (typically 2–4 per session) where an idea closes, marked by the teacher in the plan. Every end node is a milestone, so the last node always is. The chunk packs the milestone and the nodes leading to it since the previous milestone. The learner writes it **in one sentence, in their own words**, and the teacher checks it. *Adjusted after the first real run (2026-11-28): one chunk per node was too many — steps on the way to an idea are not chunks.* |
+| Judging the sentence | **Errors, not completeness.** A sentence holds when nothing in it is wrong and it is about the idea, even if it leaves out a condition or the why, runs long or spills into two sentences. The teacher may add one short line on what could sharpen it, but saves it. Only a wrong sentence (a false claim, a reversed relation, off the idea) is sent back: the teacher points at what is wrong without writing the correct version, repairs if needed, and the learner rewrites. Always saved in the learner's own words. *Adjusted after the first real run (2026-11-28): rejecting correct-but-incomplete sentences was too strict.* |
 | Order at a plan-node seam | **Compress first**, then the teacher may offer a break (§5). |
 | Nesting | Grows **organically across sessions**. When a new plan node builds on several earlier chunks, the new chunk contains them. There is no separate session-goal chunk and no post-Apply chunk. |
 | "Builds on" links | **Declared by the teacher in the plan.** The teacher reads the chunk library while planning and states, for each plan node, which earlier chunks it builds on. The links are visible in the plan diagram. |
@@ -109,7 +109,7 @@ LearnHarness's graph stores objective propositions and reasoning chains. It reco
 Oakley's classic illusions are rereading, recognizing a solution, and feeling familiar with material without being able to produce it. Shinka guards against them **through the mechanisms above**. It adds no separate gates (§3):
 
 - **Apply's oral defense.** The learner defends their own real-world work after time away from the lesson (§4).
-- **Chunk compression.** Each completed plan node requires the learner to *produce* the compression in their own words, not recognize it (§6).
+- **Chunk compression.** Each milestone requires the learner to *produce* the compression in their own words, not recognize it (§6).
 - **Probe retrieval of old chunks.** Each new session retrieves earlier chunks relevant to the goal before planning builds on them (§6).
 
 **No further guards for now** (decided 2026-11-28). Two candidates were considered and deferred:
@@ -127,6 +127,6 @@ Shinka is a standalone project. Staying merge-compatible with upstream LearnHarn
 These follow from the decisions above and must be settled when the implementation plan is written:
 
 - **The Teach → Apply seam.** Both the teacher's Apply proposal and a break offer belong to this seam. Their order and combination are not decided.
-- **The final plan node.** Its chunk compression, a possible break offer and the Apply proposal all meet at the end of teaching. *Settled with the chunk implementation:* the last node is compressed like every other, and Apply is proposed only once its chunk is saved (`propose_apply` is refused while a chunk is open). Where a break offer fits is left for the breaks plan.
+- **The final plan node.** Its chunk compression, a possible break offer and the Apply proposal all meet at the end of teaching. *Settled with the chunk implementation:* the last node is always a milestone (every end node is), and Apply is proposed only once its chunk is saved (`propose_apply` is refused while a chunk is open). Where a break offer fits is left for the breaks plan.
 - **Teacher stuck detection.** What counts as stuck, so that the teacher offers a break instead of more repair, needs doctrine wording.
 - **The probe check of old chunks.** How the prober checks relevant chunks briefly, without lengthening the probe, needs doctrine wording. *Settled with the chunk implementation:* at most one question per goal-relevant chunk, folded into the probe's other questions where possible (`prober/10-probe-doctrine.md`).
