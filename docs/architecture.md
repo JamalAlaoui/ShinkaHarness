@@ -70,7 +70,8 @@ A side answer is **not an application turn**. [`server/side-chat.ts`](../src/ser
 | Agent | Interaction | Other tools |
 | --- | --- | --- |
 | Prober | `probe` or `recall`, `ask_user_question`, `probe_done` | Read-only files, research/PDF dispatch; gated graph readers |
-| Teacher | `quiz` or `explain`, `ask_user_question`, `plan_init` | Read-only files, research/PDF/demo/visual dispatch; `show_image` |
+| Teacher | `quiz` or `explain`, `ask_user_question`, `plan_init`; `propose_apply` when the session's Apply choice is on | Read-only files, research/PDF/demo/visual dispatch; `show_image` |
+| Mentor | `project_lock`, `project_verdict` (conversation, no question tools) | Read-only files, research/PDF dispatch; `show_image`; no plugin contributions |
 | Practitioner | `problem`, `conclude` | Read-only files, research/PDF dispatch; gated graph readers |
 
 Mechanic choices, settings toggles, and readiness affect availability. Practice side tools are composed separately from teaching toggles. Claude-family agents can receive `send_to_user`. Argument healing precedes semantic validation; invalid calls return errors the model can correct.
@@ -80,6 +81,20 @@ Question tools validate and execute server-side, returning a synthetic terminati
 A matching successful `probe_done` result selects the teacher and queues a fresh-agent handoff. A bare/refused call does not. Planning begins at that seam; displayed teaching begins at the first node-tagged `quiz`/`explain`, not `plan_init`. The plan is a validated Mermaid DAG, replaceable through `plan_init`. Current/visited positions derive from tagged calls, not grades. Waiting for the learner's natural reply to the plan is prompt doctrine, not an acceptance transaction.
 
 Practice uses the same turn/persistence/recovery path, not a separate problem-set service. [`tools/practice.ts`](../src/agent/tools/practice.ts) commits a statement and solution with `problem`; `conclude` records the outcome and reveals that solution. A turn-scoped gate enforces one active problem. The post-conclusion pause is doctrine, not a terminating `conclude` result. Next adds an explicit marker. Practice outcomes are session evidence, not graph mastery; ordinary practice settlement skips extraction.
+
+### The Apply phase
+
+The Apply phase is Shinka's fourth teaching phase ([vision](shinka-vision.md) §4). It is enabled per session at creation: `ChatRecord.apply`, where absent means off. The toggle's default is `agent.apply.defaultEnabled`, where absent means on.
+
+All of its state is derived from the transcript in [`core/apply.ts`](../src/core/apply.ts):
+
+- **Proposal.** The teacher's `propose_apply` returns an ack and terminates the turn. The learner's choice arrives as an `apply-decision` input, which writes a marker and runs a normal turn.
+- **Start.** A `start: true` decision answering a clean proposal is the teach → apply seam. Both phase folds flip there, and `conversationAgentFor` builds the mentor from then on.
+- **Not yet.** The teacher continues, reading the learner's optional text.
+- **Locking.** `project_lock` locks the project; the newest clean lock is active and earlier ones are superseded. Its `hiddenChecks` ride the call arguments, as practice's `modelSolution` does. Cards, side chat and export never show them. Only a clean `project_verdict` reveals them, through the view join.
+- **Compaction.** The mentor's turn-scoped gate seeds from the record. Each turn restates the active lock in the system prompt, so compaction cannot drop it.
+- **Completion.** A clean verdict, or the turn-less `POST /api/chats/:id/abandon` with its `project-abandoned` marker, makes the session complete. Turn, steer, dismiss and side-chat inputs are then refused with 409, and job deliveries park.
+- **Graph.** Coverage reads only the record before the Apply seam, so the Apply phase is never extracted.
 
 [Prompt composition](../src/agent/prompts/README.md) and [tool-content display recovery](tool-content-recovery.md) have separate references. Plugins can add bounded question/problem types without replacing builtins; see [Trusted local plugins](#trusted-local-plugins-api-v1).
 
@@ -120,7 +135,7 @@ flowchart LR
     LEDGERS --> VIEW[Canvas and chains view]
 ```
 
-[`coverage.ts`](../src/core/coverage.ts) fingerprints teacher prose, including successful `send_to_user` text, by actual message ID. Learner text, thinking, questions, other tool results, and markers do not count. Automatic extraction is gated by `graph.enabled` and an uncovered-token threshold (default **4096**, minimum **500**). Rendering is a separate switch. Manual extraction/import routes do not themselves check the automatic-extraction switch.
+[`coverage.ts`](../src/core/coverage.ts) fingerprints teacher prose, including successful `send_to_user` text, by actual message ID, up to the Apply seam (the mentor's conversation is never extracted). Learner text, thinking, questions, other tool results, and markers do not count. Automatic extraction is gated by `graph.enabled` and an uncovered-token threshold (default **4096**, minimum **500**). Rendering is a separate switch. Manual extraction/import routes do not themselves check the automatic-extraction switch.
 
 The pipeline batches oldest uncovered messages without splitting one message. Trigger and batch budgets are distinct: current app wiring does not inject the configurable trigger value as the batch budget. Each source's batches run serially; cross-source work can overlap under the shared request-level admission gate. A process-wide FIFO lock serializes audit through merge. These registries survive module entries through `globalThis`, not separate server processes.
 
