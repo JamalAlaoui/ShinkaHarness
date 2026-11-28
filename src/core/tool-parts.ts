@@ -27,6 +27,7 @@
  * quiet fallback, never a crash.
  */
 
+import { projectLockInputSchema, projectVerdictInputSchema, proposeApplyInputSchema, type ProjectLockInput, type ProjectVerdictInput, type ProposeApplyInput } from "./contracts/apply.ts";
 import { Value } from "typebox/value";
 import type { TSchema } from "typebox";
 import { quizDisplayInputSchema, askInputSchema, askOptionProblems, quizInputProblems, explainInputProblems, explainDisplayInputSchema, type AskToolInput, type QuizToolInput, type ExplainToolInput } from "./question-core.ts";
@@ -135,4 +136,15 @@ export function parseQuestionInput(tool: string, input: unknown): QuizToolInput 
 /** probe_done parse — the core-owned schema the tool itself declares. */
 export function parseProbeDoneInput(input: unknown): ProbeDoneInput | undefined {
 	return boundaryParse<ProbeDoneInput>(probeDoneInputSchema, input);
+}
+
+/** Apply-phase display parses (Shinka): the SAME schemas the tools declared. */
+export function parseProposeApplyInput(input: unknown): ProposeApplyInput | undefined {
+	return boundaryParse<ProposeApplyInput>(proposeApplyInputSchema, input);
+}
+export function parseProjectLockInput(input: unknown): ProjectLockInput | undefined {
+	return boundaryParse<ProjectLockInput>(projectLockInputSchema, input);
+}
+export function parseProjectVerdictInput(input: unknown): ProjectVerdictInput | undefined {
+	return boundaryParse<ProjectVerdictInput>(projectVerdictInputSchema, input);
 }

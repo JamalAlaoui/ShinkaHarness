@@ -41,6 +41,8 @@ import { activeCompactionOf, type CompactionDetails } from "./compaction.ts";
 import { QUESTION_TOOLS } from "./pending.ts";
 import type { SubagentArtifactData, SubagentResultMeta } from "./contracts/jobs.ts";
 import type { PlanBlockData } from "./contracts/chat.ts";
+import { activeProjectLock, applyDecisionFor, lockActiveAt, sessionComplete } from "./apply.ts";
+import { PROJECT_LOCK_TOOL, PROJECT_VERDICT_TOOL, PROPOSE_APPLY_TOOL } from "./contracts/apply.ts";
 
 /** One projected transcript part consumed by host renderers and phase/input
  * scanners. type selects the part vocabulary; common fields are optional
@@ -289,6 +291,15 @@ export function projectView(messages: readonly LhMessage[], live?: LiveTurnState
 						part.reveal = modelSolutionForConclude(messages, block.id);
 						part.problemInput = problemInputForConclude(messages, block.id);
 					}
+					// The Apply joins (Shinka): record folds folded onto the part so
+					// the cards render pure — the learner's choice on a proposal, a
+					// lock's standing, and a PASSED verdict's hidden checks (the only
+					// place they ever reach the learner's view).
+					if (block.name === PROPOSE_APPLY_TOOL) part.applyDecision = applyDecisionFor(messages, block.id);
+					if (block.name === PROJECT_LOCK_TOOL) {
+						part.lockState = sessionComplete(messages) ? "closed" : activeProjectLock(messages)?.toolCallId === block.id ? "active" : "superseded";
+					}
+					if (block.name === PROJECT_VERDICT_TOOL) part.reveal = lockActiveAt(messages, block.id)?.input.hiddenChecks;
 					rest.push(part);
 				}
 			}

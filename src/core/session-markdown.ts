@@ -34,6 +34,8 @@ import {
 import { readPluginQuestionMessageAnnotation, readPluginQuestionAnswer, readPluginQuestionCancellation } from "./plugin-questions.ts";
 import { readPluginProblemSnapshot, readPluginProblemSubmission, pluginProblemById } from "./plugin-problems.ts";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
+import { applyDecisionLine, lockActiveAt, PROJECT_ABANDONED_LINE, projectLockMarkdownBody, projectVerdictMarkdownBody } from "./apply.ts";
+import { PROJECT_LOCK_TOOL, PROJECT_VERDICT_TOOL, PROPOSE_APPLY_TOOL } from "./contracts/apply.ts";
 
 /** The practice join context (owner-approved, 2026-10-06 export round):
  *  practice tool RESULTS are acks — the statement, outcome, and verdict
@@ -155,6 +157,19 @@ function toolResultBody(result: ToolResultMessage, ctx?: MarkdownContext): { hea
 		return { heading: "Concluded", body };
 	}
 
+	// The Apply phase (Shinka): the lock's VISIBLE half only; a passed
+	// verdict in full (its reveal); the proposal as a line.
+	if (ctx !== undefined && result.toolName === PROJECT_LOCK_TOOL) {
+		return { heading: "Project locked", body: projectLockMarkdownBody(ctx.calls.get(result.toolCallId)?.args) ?? ["(no brief)"] };
+	}
+	if (ctx !== undefined && result.toolName === PROJECT_VERDICT_TOOL) {
+		const hidden = lockActiveAt(ctx.messages, result.toolCallId)?.input.hiddenChecks;
+		return { heading: "Project passed", body: projectVerdictMarkdownBody(ctx.calls.get(result.toolCallId)?.args, hidden) };
+	}
+	if (result.toolName === PROPOSE_APPLY_TOOL) {
+		return { heading: "Apply proposed", body: ["The teacher proposed the Apply project."] };
+	}
+
 	if (result.toolName === "ask_user_question") {
 		const question = typeof out?.questionText === "string" && out.questionText ? out.questionText : "(no question text)";
 		const body = [`**Q:** ${question}`];
@@ -188,7 +203,11 @@ export function messageMarkdown(
 	const anchor = anchors ? ` · ${mid}` : "";
 	const parts: string[] = [];
 
-	if (message.role === "custom" && message.customType === "plugin-problem-submission") {
+	if (message.role === "custom" && message.customType === "apply-decision") {
+		parts.push(`### Apply${anchor}\n\n${applyDecisionLine(message.details)}`);
+	} else if (message.role === "custom" && message.customType === "project-abandoned") {
+		parts.push(`### Project not completed${anchor}\n\n${PROJECT_ABANDONED_LINE}`);
+	} else if (message.role === "custom" && message.customType === "plugin-problem-submission") {
 		const submitted = readPluginProblemSubmission(message.details);
 		if (submitted) parts.push(`### Learner${anchor}\n\n\`\`\`json\n${JSON.stringify({ submission: submitted.submission, thinking: submitted.thinking, ...(submitted.processing ? { processing: submitted.processing } : {}) }, null, 2)}\n\`\`\``);
 	} else if (role === "user") {

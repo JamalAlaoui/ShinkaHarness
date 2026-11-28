@@ -19,6 +19,7 @@
  * together.)
  */
 
+import { messagesBeforeApply } from "./apply.ts";
 import { createHash } from "node:crypto";
 
 import type { CoverageEntry } from "./contracts/graph.ts";
@@ -125,7 +126,9 @@ export function coverageOf(
 	uncoveredCount: number;
 } {
 	const covered = coveredSet(entries, chatId);
-	const slots = coverageSlots(messages);
+	// The Apply phase (Shinka) is never extracted: coverage — and so the
+	// trigger, the run and the ring — reads only the record before its seam.
+	const slots = coverageSlots(messagesBeforeApply(messages));
 	const uncovered: number[] = [];
 	let coveredTokens = 0;
 	let uncoveredTokens = 0;

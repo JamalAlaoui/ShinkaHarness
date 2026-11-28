@@ -370,7 +370,12 @@ export interface ArtifactPartProps {
 		problemInput?: unknown;
 		/** The view-seam join for conclude cards (owner round, 2026-10-05):
 		 *  the modelSolution committed at POSE time, folded onto the part by
-		 *  projectView — the reveal is never re-authored. */
+		 *  projectView — the reveal is never re-authored. On a project_verdict
+		 *  card (Shinka): the passed project's hidden checks. */
 		reveal?: unknown;
+		/** propose_apply cards (Shinka): the learner's ApplyDecisionDetails, or null while waiting. */
+		applyDecision?: unknown;
+		/** project_lock cards (Shinka): "active" | "superseded" | "closed". */
+		lockState?: unknown;
 	};
 }

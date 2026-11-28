@@ -146,3 +146,55 @@ export function projectAbandoned(messages: readonly LhMessage[]): ProjectAbandon
 export function sessionComplete(messages: readonly LhMessage[]): boolean {
 	return projectVerdict(messages) !== null || projectAbandoned(messages) !== null;
 }
+
+// ─── markdown faces (side chat + session export share ONE rule) ──────────────
+
+const stringsOf = (value: unknown): string[] =>
+	Array.isArray(value) ? value.filter((v): v is string => typeof v === "string" && v.trim().length > 0).map((v) => v.trim()) : [];
+const textOf = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+
+/** A lock's LEARNER-VISIBLE half: title, brief, deliverables — never the
+ *  hidden checks. Null when the input carries nothing renderable. */
+export function projectLockMarkdownBody(input: unknown): string[] | null {
+	const args = (input ?? {}) as Record<string, unknown>;
+	const title = textOf(args.title);
+	const brief = textOf(args.brief);
+	const deliverables = stringsOf(args.deliverables);
+	if (!title && !brief && deliverables.length === 0) return null;
+	const body: string[] = [];
+	if (title) body.push(`**${title}**`);
+	if (brief) body.push(brief);
+	if (deliverables.length) body.push(`**Deliverables:**\n${deliverables.map((d) => `- ${d}`).join("\n")}`);
+	return body;
+}
+
+/** A passed verdict in full: demonstrated, repaired, and the hidden checks
+ *  revealed with how the defense covered each. */
+export function projectVerdictMarkdownBody(input: unknown, hiddenChecks: unknown): string[] {
+	const args = (input ?? {}) as Record<string, unknown>;
+	const body: string[] = [];
+	const demonstrated = textOf(args.demonstrated);
+	const repaired = textOf(args.repaired);
+	if (demonstrated) body.push(demonstrated);
+	if (repaired) body.push(`**Repaired along the way:** ${repaired}`);
+	const checks = stringsOf(hiddenChecks);
+	const coverage = Array.isArray(args.checkCoverage) ? args.checkCoverage : [];
+	if (checks.length) {
+		body.push(`**What the defense checked:**\n${checks.map((check, i) => {
+			const covered = textOf(coverage[i]);
+			return `${i + 1}. ${check}${covered ? ` — ${covered}` : ""}`;
+		}).join("\n")}`);
+	}
+	return body.length ? body : ["The project passed."];
+}
+
+/** The learner's Apply decision as one line. */
+export function applyDecisionLine(details: unknown): string {
+	const d = (details ?? {}) as Partial<ApplyDecisionDetails>;
+	if (d.start === true) return "The learner started the Apply project.";
+	const text = textOf(d.text);
+	return text ? `The learner said not yet: ${text}` : "The learner said not yet.";
+}
+
+/** The abandonment as one line. */
+export const PROJECT_ABANDONED_LINE = "The learner abandoned the project; the session ended as not completed.";

@@ -21,6 +21,8 @@
  * Browser-safe: pure logic + types, no node builtins.
  */
 
+import { applyDecisionLine, lockActiveAt, PROJECT_ABANDONED_LINE, projectLockMarkdownBody, projectVerdictMarkdownBody } from "./apply.ts";
+import { PROJECT_LOCK_TOOL, PROJECT_VERDICT_TOOL } from "./contracts/apply.ts";
 import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai";
 import type { ChatRecord, SideChatAnchor, SideChatMessage, SideChatThread } from "./contracts/chat.ts";
 import type { LhMarkerMessage, LhMessage } from "./native-messages.ts";
@@ -549,6 +551,12 @@ export function sideChatLessonDocument(messages: readonly LhMessage[]): string {
 			} else if (result.toolName === PRACTICE_PROBLEM_TOOL) {
 				const md = problemMarkdown(calls.get(result.toolCallId)?.args, result.toolCallId === activeProblem);
 				if (md) blocks.push(md);
+			} else if (result.toolName === PROJECT_LOCK_TOOL) {
+				// The Apply lock (Shinka): its learner-visible half — never the hidden checks.
+				const body = projectLockMarkdownBody(calls.get(result.toolCallId)?.args);
+				if (body) blocks.push(`### Project locked\n\n${body.join("\n\n")}`);
+			} else if (result.toolName === PROJECT_VERDICT_TOOL) {
+				blocks.push(`### Project passed\n\n${projectVerdictMarkdownBody(calls.get(result.toolCallId)?.args, lockActiveAt(messages, result.toolCallId)?.input.hiddenChecks).join("\n\n")}`);
 			} else if (result.toolName === PRACTICE_CONCLUDE_TOOL) {
 				// Concluded: the shared engine reveals the committed solution.
 				const md = messageMarkdown(m, m.id, false, { messages, calls, failedOutputCalls: failedOutputs });
@@ -559,6 +567,10 @@ export function sideChatLessonDocument(messages: readonly LhMessage[]): string {
 			if (marker.customType === "plugin-problem-submission") {
 				const submission = sidePluginSubmission(messages, start + offset);
 				if (submission?.thinking.trim()) blocks.push(`### Learner (thinking on the problem)\n\n${submission.thinking.trim()}`);
+			} else if (marker.customType === "apply-decision") {
+				blocks.push(`### Apply\n\n${applyDecisionLine(marker.details)}`);
+			} else if (marker.customType === "project-abandoned") {
+				blocks.push(`### Project not completed\n\n${PROJECT_ABANDONED_LINE}`);
 			} else if (marker.customType === "practice-thinking") {
 				const text = (marker.details as { text?: unknown } | null)?.text;
 				if (typeof text === "string" && text.trim()) blocks.push(`### Learner (thinking on the problem)\n\n${text.trim()}`);
