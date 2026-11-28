@@ -1,0 +1,132 @@
+# The Shinka vision
+
+*(Owner vision, formulated 2026-11-28. Shinka is an independent project that started from LearnHarness. This document states what Shinka adds on top of [the theory of learning and teaching](teaching-methodology.md), which remains the canonical theory layer. It records decisions; it is not an implementation spec. Every implementation follows an approved plan.)*
+
+## 1. Why Shinka exists
+
+LearnHarness measures what the learner holds, plans the minimal tree to the goal, and teaches it one reasoning step at a time. Shinka keeps all of that. It adds a conviction: **being taught is not enough for knowledge to stick.**
+
+Two gaps motivate Shinka:
+
+- **Held is not usable.** A proposition that lands as obviously true during a lesson comes to mind in roughly one kind of situation: the lesson's. The practice doctrine already names this gap. Shinka closes it inside the learning course itself, by applying the goal in the real world.
+- **The illusion of competence.** A learner can leave a session feeling smarter without having learned anything durable. Teach-phase checks ask about a step that was explained moments ago. That step is still active in the learner's mind, so a correct answer shows comprehension, not retention. Shinka wants evidence that survives leaving the lesson.
+
+## 2. The pillars
+
+1. **Hands-on application.** The learning course ends in real work done outside the app (§4).
+2. **Barbara Oakley's *Learning How to Learn*.** Shinka draws on three of its main points:
+   - **Focused vs. diffuse thinking.** The interface encourages the switch from focused work to diffuse thinking (§5).
+   - **Chunking.** Compressed units of understanding protect working memory and carry knowledge across sessions (§6).
+   - **Guarding against the illusion of competence.** The system makes sure progress is real, not just felt (§7).
+
+## 3. Design principle
+
+> **Shinka's mechanisms never stand between the learner and the material: retrieval and reflection live inside existing moments (probe, checks, seams) rather than as added gates.**
+
+Every mechanism below follows this principle. Each one is justified on its own merits, but together they could make it heavy just to get started learning. When a new idea would add a step before the learner can reach the material, it should instead be folded into a moment that already exists.
+
+## 4. The Apply phase
+
+A teaching session gains a fourth phase:
+
+**Probe → Plan → Teach → Apply**
+
+In Apply, the learner completes a **real project outside the app** that ties the whole goal together, reports back, and defends the work. When Apply is enabled for a session, the learning course is complete only once the project has been reported and assessed.
+
+### 4a. Why a real-world project
+
+- **It forces retrieval from the inactive state.** Out in the world there is no lesson on the screen. What the goal needs must come to mind on its own.
+- **It adds context.** This is the third step of Oakley's chunk formation: knowing *when and how* to use an idea comes from using it.
+- **It builds in time away.** Diffuse thinking, and often sleep, get a chance between teaching and assessment.
+- **It is hard to fake.** A defense of one's own work is direct evidence against the illusion of competence.
+
+### 4b. Decisions
+
+| Topic | Decision |
+| --- | --- |
+| Kind of hands-on | Real tasks in the world: build something, code in one's own environment, run an experiment. The learner reports back and the agent assesses. Not in-app executable exercises. |
+| Timing | One final project at the end of the learning course. No per-node tasks, no homework between sessions. |
+| Placement | A fourth phase inside the teaching session, in the same conversation. The learner returns to that session with the report. |
+| Transition | The teacher proposes the transition when it judges the goal taught and checked. Apply starts only when the learner approves. The learner can decline ("not yet") and receive more teaching. |
+| Agent | A new, fourth agent: **`mentor`**, with its own doctrine and tools. It takes over after approval, as the teacher takes over from the prober. |
+| Naming | Agent `mentor`; the phase is shown as **Apply** in the UI. |
+| Project design | The mentor first asks whether the learner has a project of their own in mind. If so, the mentor shapes it until it genuinely requires the whole goal. If not, the mentor proposes one. Either way, the learner can adjust it before it is locked. |
+| Criteria | Both kinds. **Visible deliverables**: what the learner must build or hand in. **Hidden understanding checks**: locked at project-lock time and probed during the defense. |
+| Project brief UI | An artifact card in the transcript, like the probe-completion card. No extra chrome. |
+| Report | The learner's account of the work. The mentor can read referenced local files, such as code or photos, through the existing read-only file tools. |
+| Assessment | An **oral defense**. The mentor reads the report and files, then asks follow-up questions about the learner's *own* work, drawing on the hidden checks. The verdict comes only after the defense. |
+| Gaps found in the defense | The mentor repairs them surgically itself, the way the practitioner repairs in its pause, and continues the defense. There is no phase change back to Teach. |
+| After passing | A verdict card in the transcript, and the session ends. No follow-up scheduling and no graph extraction of the defense. |
+| Optional | Apply is chosen **per session at creation**, with a toggle next to the model picker. A global setting supplies the toggle's default, which is **on**. |
+
+## 5. Focused vs. diffuse thinking
+
+**Focused mode** is concentrated work along familiar paths. **Diffuse mode** is relaxed, background processing, where new connections and insight often arrive: on a walk, in the shower, in sleep. Learning works best when the learner alternates between them. Being stuck on a wrong approach (the *Einstellung* effect) is usually better broken by stepping away than by pushing harder.
+
+Shinka lets the teacher offer a **break** at the right moments.
+
+| Topic | Decision |
+| --- | --- |
+| Who may offer breaks | **Only the teacher.** The prober, practitioner and mentor do not offer breaks. |
+| Triggers | Two kinds. **Natural seams**: a completed plan node, and the transition from Teach to Apply. **Being stuck**: the teacher sees from the learner's answers and thinking that they are stuck, and offers a break instead of only more repair. Not time-based (no Pomodoro), and no learner-initiated break button. |
+| Presentation | An **offer the learner accepts**: a "Take a break" offer carrying a loose thought to take along. The break screen opens only when the learner accepts. |
+| The offer pauses teaching | The offer ends the teacher's turn. Teaching resumes only when the learner presses "I'm back" after the break, or chooses "Continue without break". |
+| The break screen | A surface covers and blurs the lesson. It shows the loose thought and an "I'm back" button. |
+| Returning | **Just resume.** No input, no recall prompt. |
+| What the teacher learns | Only a plain "continue" signal. Not whether the break was taken, and not how long it lasted. |
+| Setting | **Always on.** No setting; any offer can be declined. |
+
+## 6. Chunking
+
+### 6a. The problem chunks solve
+
+Working memory holds only about four items. A novice spends one slot on every loose part and drowns. An expert sees the same material as a few **chunks**: units compressed by meaning so tightly that each takes a single slot. That frees slots for new thinking. A chunk is not a summary. It is something the learner can **think *with*** as one unit.
+
+LearnHarness's graph stores objective propositions and reasoning chains. It records nothing about what the learner has compressed into a usable unit. The teaching theory's "click" (teaching-methodology §3) is chunk formation, but nothing captures it. Shinka adds a **cross-session chunk library**:
+- New lessons can build on earlier chunks as units.
+- The learner can see the larger things they have mastered.
+
+### 6b. Decisions
+
+| Topic | Decision |
+| --- | --- |
+| What a chunk is | One short compressed statement over a subgraph, linking **down** to the propositions and chains it packs. A new, higher level above propositions. Chunks can contain other chunks. |
+| What it represents | **The learner's own achieved compression**, not objective content structure. This deliberately breaks LearnHarness's rule that the graph stores no learner state. |
+| When it forms | When a plan node is completed. The learner writes the chunk **in one sentence, in their own words**, and the teacher checks that it is correct. |
+| If the sentence does not hold | The teacher points at the flaw without writing the correct version, repairs the understanding if needed, and the learner rewrites it. The chunk is saved only once it holds, and always in the learner's own words. |
+| Order at a plan-node seam | **Compress first**, then the teacher may offer a break (§5). |
+| Nesting | Grows **organically across sessions**. When a new plan node builds on several earlier chunks, the new chunk contains them. There is no separate session-goal chunk and no post-Apply chunk. |
+| "Builds on" links | **Declared by the teacher in the plan.** The teacher reads the chunk library while planning and states, for each plan node, which earlier chunks it builds on. The links are visible in the plan diagram. |
+| Handles in lessons | When teaching builds on an earlier chunk, it appears as a "builds on: X" handle. Opening it is an **instant lookup**: the learner's sentence is shown immediately and can be unfolded to its propositions and chains. There is no retrieval gate, because a handle is usually opened in a moment of doubt. |
+| Retrieval of old chunks | Happens in the **existing probe**. The prober sees the chunk library and briefly checks the chunks relevant to the goal. No extra steps (§3). |
+| Library view | A dedicated **Chunks** view in the sidebar: the learner's sentences as a tree, foldable to sub-chunks and propositions, with links to the source sessions. The graph view itself is unchanged. |
+| Editing | The learner can **edit a chunk's sentence freely** in the Chunks view, without an agent check. |
+| Practice | Chunks enter practice **both ways**: selectable in the practice-session picker, and readable by the practice agent from the library. Practice treats them as units, especially in composition mode, which trains a chain run as one held whole. |
+| Setting | **Always on.** No setting. |
+
+## 7. The illusion of competence
+
+Oakley's classic illusions are rereading, recognizing a solution, and feeling familiar with material without being able to produce it. Shinka guards against them **through the mechanisms above**. It adds no separate gates (§3):
+
+- **Apply's oral defense.** The learner defends their own real-world work after time away from the lesson (§4).
+- **Chunk compression.** Each completed plan node requires the learner to *produce* the compression in their own words, not recognize it (§6).
+- **Probe retrieval of old chunks.** Each new session retrieves earlier chunks relevant to the goal before planning builds on them (§6).
+
+**No further guards for now** (decided 2026-11-28). Two candidates were considered and deferred:
+- Calibration feedback that compares stated confidence with actual results.
+- Teach-phase checks aimed at earlier steps rather than the one just read.
+
+They remain options for later.
+
+## 8. Independence from upstream
+
+Shinka is a standalone project. Staying merge-compatible with upstream LearnHarness is **not** a design constraint. Core changes to phases, agents, tools, session creation, the graph and settings are expected. Concrete separation steps (naming and branding, repository remotes, package and app identifiers, license attribution) are separate decisions.
+
+## 9. Open details for the implementation plan
+
+These follow from the decisions above and must be settled when the implementation plan is written:
+
+- **The Teach → Apply seam.** Both the teacher's Apply proposal and a break offer belong to this seam. Their order and combination are not decided.
+- **The final plan node.** Its chunk compression, a possible break offer and the Apply proposal all meet at the end of teaching.
+- **Teacher stuck detection.** What counts as stuck, so that the teacher offers a break instead of more repair, needs doctrine wording.
+- **The probe check of old chunks.** How the prober checks relevant chunks briefly, without lengthening the probe, needs doctrine wording.

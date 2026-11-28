@@ -21,6 +21,8 @@
 
 [The theory of learning and teaching](teaching-methodology.md) is the owner's theory underlying the teaching method. It is not a runtime specification or evidence of measured learning outcomes.
 
+[The Shinka vision](shinka-vision.md) records what Shinka adds on top of that theory: the Apply phase (a real-world project with an oral defense), teacher-offered breaks for diffuse thinking, a cross-session chunk library, and how these guard against the illusion of competence. It is a record of decisions, not an implementation spec.
+
 ## History
 
 [Archived design documents](archive/README.md) preserve earlier plans and decisions. They are not current specifications or instructions for development.
