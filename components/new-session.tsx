@@ -12,6 +12,7 @@ import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { SidebarToggle } from "@/components/sidebar";
 import { SetupDialog } from "@/components/setup-dialog";
 import { useModelSetup, selectedModelUnavailable, openModelPicker, ZeroKeysPill } from "@/components/setup-cta";
+import { ApplyToggleChip } from "@/components/apply-dock";
 import { StatsBar } from "@/components/stats-bar";
 import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { ComposerActions, NodePickerControl } from "@/components/composer-actions";
@@ -50,6 +51,8 @@ export async function startDraftSession(
 	picks?: readonly DraftPick[],
 	starter = new SessionStarter(),
 	settingsIdentity?: string,
+	/** The per-session Apply choice (Shinka): sent for teaching drafts only. */
+	apply?: boolean,
 ): Promise<string | null> {
 	const t = text.trim();
 	if (!t) return null;
@@ -60,7 +63,7 @@ export async function startDraftSession(
 	return starter.start(
 		mode === "practice"
 			? { title: t, kind: "practice", ...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}) }
-			: { title: t },
+			: { title: t, ...(apply !== undefined ? { apply } : {}) },
 		fetchLike,
 		settingsIdentity,
 	);
@@ -83,6 +86,7 @@ export function DraftShell({
 	onOpenPicker,
 	onClearPicks,
 	overlay,
+	leading,
 }: {
 	busy: boolean;
 	text: string;
@@ -110,6 +114,8 @@ export function DraftShell({
 	 *  the graph view (the overlay fills its column, never the sidebar).
 	 *  Passed as a node so the pick state stays in NewSession. */
 	overlay?: ReactNode;
+	/** The stats bar's leading slot (Shinka: the Apply toggle in teach mode). */
+	leading?: ReactNode;
 }) {
 	const controller = useOptionalInteractionLayers();
 	const pathname = usePathname();
@@ -218,6 +224,7 @@ export function DraftShell({
 								<StatsBar
 									dictationSlot={<DictationBar dictation={dictation} />}
 									turns={[]}
+									leadingSlot={leading}
 								/>
 							</div>
 						</div>
@@ -239,7 +246,11 @@ export function DraftShell({
 	);
 }
 
-export function NewSession({ initialConfigured, mode = "teach" }: { initialConfigured: boolean; mode?: "teach" | "practice" }) {
+export function NewSession({ initialConfigured, mode = "teach", applyDefault = true }: { initialConfigured: boolean; mode?: "teach" | "practice"; applyDefault?: boolean }) {
+	// The per-session Apply choice (Shinka), seeded from the global default.
+	const [apply, setApply] = useState(applyDefault);
+	const applyRef = useRef(apply);
+	applyRef.current = apply;
 	const router = useRouter();
 	const [text, setText] = useState("");
 	/* The draft MIRROR ("nothing gets lost" round, 2026-10-01): the shell's
@@ -316,7 +327,7 @@ export function NewSession({ initialConfigured, mode = "teach" }: { initialConfi
 		setBusy(true);
 		setStartError(false);
 		void startDraftSession(draft, fetch, mode === "practice" ? "practice" : undefined, mode === "practice" ? picksRef.current : undefined,
-			starterRef.current, JSON.stringify(catalog?.slots.strong))
+			starterRef.current, JSON.stringify(catalog?.slots.strong), mode === "practice" ? undefined : applyRef.current)
 			.then((target) => {
 				if (target) router.push(target);
 				else { startingRef.current = false; setBusy(false); }
@@ -340,6 +351,7 @@ export function NewSession({ initialConfigured, mode = "teach" }: { initialConfi
 				picks={picks}
 				onOpenPicker={openPicker}
 				onClearPicks={() => applyPicks([])}
+				leading={mode === "practice" ? undefined : <ApplyToggleChip on={apply} onChange={setApply} />}
 				overlay={
 					// THE PICKER (owner round 10b): hosted INSIDE the content
 					// column — absolute inset-0 resolves to the column's relative

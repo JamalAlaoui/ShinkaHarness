@@ -25,6 +25,7 @@ import type { PiEngine } from "../src/agent/models.ts";
 
 const abandonRoute = await import("../app/api/chats/[id]/abandon/route.ts");
 const sideChatsRoute = await import("../app/api/chats/[id]/side-chats/route.ts");
+const chatsRoute = await import("../app/api/chats/route.ts");
 
 process.env.OPENROUTER_API_KEY ??= "test-key-presence-gate";
 
@@ -94,6 +95,18 @@ function teachingChat(apply: boolean): string {
 }
 
 const messagesOf = (chatId: string) => chatStore.getChat(chatId)!.messages;
+
+describe("creation stores the per-session Apply choice", () => {
+	it("teach sessions keep apply:true; off and practice sessions store nothing (absent reads OFF)", async () => {
+		const create = async (body: Record<string, unknown>) => {
+			const res = await chatsRoute.POST(new Request("http://test/api/chats", { method: "POST", body: JSON.stringify(body) }));
+			return chatStore.getChat(((await res.json()) as { id: string }).id)!;
+		};
+		assert.equal((await create({ title: "On", apply: true })).apply, true);
+		assert.equal((await create({ title: "Off", apply: false })).apply, undefined);
+		assert.equal((await create({ title: "Practice", kind: "practice", apply: true })).apply, undefined);
+	});
+});
 
 describe("the Apply phase through the handler", () => {
 	it("propose → Not yet → propose → Start → mentor asks, locks, defends, passes → read-only", async () => {

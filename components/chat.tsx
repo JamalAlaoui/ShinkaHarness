@@ -104,6 +104,9 @@ import type { SessionInputViewReader, SessionViewTargets, NativeQuestionViewStat
 import type { JobRecord, SessionPhase, QuestionAnswerData, QuestionFormDraft, TurnUsage, SessionPricing } from "@/src/core";
 import { isSubagentSteer, newestLearnerTurnFrom } from "./transcript-rows";
 import { PhaseChip, PhaseDivider } from "@/components/phase-divider";
+import { pendingApplyProposal, projectVerdict, sessionComplete, type ApplyDecisionDetails } from "@/src/core";
+import { ApplyProposalDock, SessionCompleteLine } from "@/components/apply-dock";
+import { ApplyActionsContext, ProjectAbandonedCard } from "@/components/artifacts/apply-cards";
 import {
 	CompactionCutDivider,
 	CompactionMomentDivider,
@@ -309,7 +312,7 @@ export function Chat({
 	// (core/view.ts projectView); sends are ONE explicit input event each
 	// ({chatId, input} — the stash indirection died with the SDK), and the
 	// turn stream is the VERBATIM AgentEvent passthrough the server emits.
-	const { canonicalMessages, reconciliation, reconcile, pluginQuestionAvailability, pluginQuestionDraft, pluginProblemAvailability, pluginProblemDraft, dismissPluginQuestion, readRecord, readStats, messages, nativeMessages, hasConfirmedConversation, contextTokens, send, continueIfOwed, steer, steerQueue, submitAnswer, dismissQuestion, dismissProblem, questionDraft, saveQuestionDraft, status, evaluating, error, stop, clearError, resumeStream, setReattachSettled } =
+	const { canonicalMessages, reconciliation, reconcile, pluginQuestionAvailability, pluginQuestionDraft, pluginProblemAvailability, pluginProblemDraft, dismissPluginQuestion, readRecord, readStats, messages, nativeMessages, hasConfirmedConversation, contextTokens, send, continueIfOwed, steer, steerQueue, submitAnswer, dismissQuestion, dismissProblem, abandonProject, questionDraft, saveQuestionDraft, status, evaluating, error, stop, clearError, resumeStream, setReattachSettled } =
 		useChatSession({ chatId, initialMessages, initialError, initiallyInFlight });
 
 	const controller = useOptionalInteractionLayers();
@@ -587,6 +590,13 @@ export function Chat({
 	const activeProblemOccurrence = activeProblemOccurrenceOf(nativeMessages);
 	const activeProblemRef = useRef(activeProblem);
 	activeProblemRef.current = activeProblem;
+
+	// THE APPLY PHASE (Shinka, docs/shinka-vision.md §4): a waiting proposal
+	// owns the composer slot (only its decision is accepted), and a completed
+	// session is read-only. Both fold the NATIVE record, like the gates.
+	const applyProposal = pendingApplyProposal(nativeMessages);
+	const complete = sessionComplete(nativeMessages);
+	const passed = complete && projectVerdict(nativeMessages) !== null;
 
 	const localStream = status === "submitted" || status === "streaming";
 	const busy = localStream || turnInFlight || reconciliation !== "ready";
@@ -1114,7 +1124,7 @@ export function Chat({
 	// recovers from it. Later compaction requires new input instead.
 	const retryable = !pluginOwnsDock && (status === "ready" || status === "error") && !busy && !compacting && endsInFailedTurn(nativeMessages);
 	const retryFailedTurn = () => retryFailedResponse(send, draftRef);
-	const sendAllowed = !pluginOwnsDock && reconciliation === "ready" && !pending && !activeProblem && !compacting && !submissionRunner.occupied;
+	const sendAllowed = !pluginOwnsDock && reconciliation === "ready" && !pending && !activeProblem && !applyProposal && !complete && !compacting && !submissionRunner.occupied;
 	const pendingTextTarget = textTarget();
 	const pendingTextInput = !!pendingTextTarget && !!pluginManager?.hasPendingSubmissionInput(pendingTextTarget);
 	const pendingThinkingTarget = thinkingTarget();
@@ -1759,6 +1769,7 @@ export function Chat({
 
 				<SessionFind scopeRef={sessionFindScopeRef} scrollContextRef={scrollContextRef} />
 				<div ref={sessionFindScopeRef} className="relative flex min-h-0 flex-1">
+				<ApplyActionsContext.Provider value={{ abandonProject, busy: busy || compacting || reconciliation !== "ready" }}>
 				<Conversation className="h-full min-w-0 flex-1" initial="instant" contextRef={scrollContextRef}>
 					<SessionMessageNavigation />
 					<TranscriptElementReporter onElement={setTranscriptElement} />
@@ -1812,6 +1823,21 @@ export function Chat({
 											}
 											case "data-practice-thinking":
 												return <ThinkingCard key={pi} data={part.data as PracticeThinkingData} />;
+											case "data-apply-decision": {
+												// The learner's Apply choice (Shinka): Start IS the teach →
+												// apply seam (the divider); Not yet is a quiet system line
+												// carrying the learner's optional text.
+												const decision = part.data as ApplyDecisionDetails;
+												if (decision?.start) return <PhaseDivider key={pi} phase="apply" />;
+												return (
+													<div key={pi} data-testid="apply-not-yet-line" className="my-4 flex flex-col items-center gap-1 text-center">
+														<span className="font-ui text-xs font-medium uppercase tracking-wide text-muted-foreground">Not yet</span>
+														{decision?.text && <span className="max-w-prose text-sm text-muted-foreground">{decision.text}</span>}
+													</div>
+												);
+											}
+											case "data-project-abandoned":
+												return <ProjectAbandonedCard key={pi} />;
 											case "data-practice-next":
 												// The learner's move-on signal (owner round 16): a compact
 												// centered mono-caps line — chrome, the dismissal register.
@@ -2119,7 +2145,17 @@ export function Chat({
 							)
 						)
 					}
-					composer={
+					composer={complete ? (
+						<SessionCompleteLine passed={passed} />
+					) : applyProposal ? (
+						<ApplyProposalDock
+							note={(applyProposal.input as { note?: string } | undefined)?.note}
+							disabled={busy || compacting || reconciliation !== "ready"}
+							onStart={() => void send({ type: "apply-decision", proposalCallId: applyProposal.toolCallId, start: true })}
+							onNotYet={(text) => void send({ type: "apply-decision", proposalCallId: applyProposal.toolCallId, start: false, ...(text ? { text } : {}) })}
+							onEscape={dictation.active ? dictation.cancel : undefined}
+						/>
+					) : (
 						<ChatSessionComposer
 							// Stop aborts ANY in-flight turn (stream-reattach wave): the
 							// square renders while a reattached/wake turn runs too — the
@@ -2143,7 +2179,7 @@ export function Chat({
 							onNext={sendNext}
 							placeholder={nextReady ? "Ask anything, or press Enter for the next one." : undefined}
 						/>
-					}
+					)}
 					onSubmitAnswer={(output) => {
 						if (!pending) return;
 						// THE ANSWER IS THE QUESTION CALL'S TOOL RESULT (fork 1, owner
@@ -2165,6 +2201,7 @@ export function Chat({
 					}}
 				/>
 				</Conversation>
+				</ApplyActionsContext.Provider>
 				{sideThread.state?.mode === "panel" && (
 					<SideThreadPanel>
 						<SideThreadBody

@@ -7,6 +7,7 @@ import { ImageCard } from "@/components/artifacts/image-card";
 import { ProbeDoneCard } from "@/components/artifacts/probe-done-card";
 import { ToolCallCard } from "@/components/artifacts/tool-call-card";
 import { ProblemCard, ConcludeCard } from "@/components/practice-cards";
+import { ProjectBriefCard, ProjectVerdictCard, ProposeApplyCard } from "@/components/artifacts/apply-cards";
 
 /**
  * Artifact renderer registry — the extension point for tool-part UI.
@@ -34,6 +35,11 @@ export const artifactRenderers: Record<string, ComponentType<ArtifactPartProps>>
 	// The probe conclusion: the assessment belongs to the learner as much as
 	// to the transcript (docs/archive/probe-teach-split.md §2). Plain v1 card.
 	probe_done: ProbeDoneCard,
+	// The Apply phase (Shinka, docs/shinka-vision.md §4): the proposal, the
+	// locked brief (never its hidden checks) and the passing verdict.
+	propose_apply: ProposeApplyCard,
+	project_lock: ProjectBriefCard,
+	project_verdict: ProjectVerdictCard,
 	// The learner-filesystem set (sources v1): one quiet expandable
 	// tool-call card each — collapsed one-liner (tool name + headline
 	// argument), full input/output on expand.

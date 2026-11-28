@@ -25,6 +25,8 @@ import {
 	newAnswerResult,
 	newNextMessage,
 	newProblemDismissedMarker,
+	newApplyDecisionMessage,
+	newProjectAbandonedMarker,
 	newThinkingMessage,
 	newUserMessage,
 	projectView,
@@ -950,6 +952,10 @@ export class SessionModel {
 			// The move-on signal (owner round 16): the NEXT PROBLEM line
 			// renders the instant the chip/Enter fires.
 			optimistic.push({ ...newNextMessage(), id: localId() });
+		} else if (input.type === "apply-decision") {
+			// The Apply choice (Shinka): the decision lands the instant the
+			// button fires — the proposal dock leaves, Start draws the divider.
+			optimistic.push({ ...newApplyDecisionMessage(input.proposalCallId, input.start, input.text), id: localId() });
 		} else if (input.type === "answer") {
 			const tool = pendingCallTool(this.nativeHistory(), input.toolCallId) ?? "quiz";
 			const result = { ...newAnswerResult(input.toolCallId, tool, input.answer), id: localId() };
@@ -1161,6 +1167,33 @@ export class SessionModel {
 			this.invalidateCanonicalReads();
 		} catch (err) {
 			this.setError((err as Error).message);
+		}
+	}
+
+	/** Abandon the active Apply project (Shinka, the brief card's button):
+	 *  turn-less like a dismissal — the marker lands optimistically, then the
+	 *  route persists it. The session is complete from here on. On failure
+	 *  the durable record wins and the error surfaces. */
+	async abandonProject(lockCallId: string): Promise<void> {
+		if (!this.readyRef) return;
+		this.invalidateCanonicalReads();
+		this.mutate(() => {
+			this.tail = [...this.tail, { ...newProjectAbandonedMarker(lockCallId), id: localId() }];
+		});
+		try {
+			const res = await this.fetch(`/api/chats/${this.chatId}/abandon`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ lockCallId }),
+			});
+			if (!res.ok) {
+				const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+				throw new Error(typeof body?.error === "string" ? body.error : `Abandoning the project failed (${res.status}).`);
+			}
+			this.invalidateCanonicalReads();
+		} catch (err) {
+			this.setError((err as Error).message);
+			void this.reconcile();
 		}
 	}
 
