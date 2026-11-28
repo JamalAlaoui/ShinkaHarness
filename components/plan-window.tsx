@@ -11,6 +11,8 @@ import {
 	type PopupMessage,
 } from "@/components/plan-block";
 import { useAppearance } from "@/components/settings/appearance";
+import { BuildsOnChips } from "@/components/chunk-peek";
+import { useChunkLibrary } from "@/components/chunk-library";
 
 /**
  * THE PLAN MARGINALIA: the plan's ambient presence in the session view —
@@ -70,4 +72,24 @@ export function PlanMarginalia({ messages }: { messages: readonly PopupMessage[]
 			<PlanLayoutProbe probe={plan.probe} />
 		</>
 	);
+}
+
+/** The current node's "builds on" handles (Shinka, docs/shinka-vision.md
+ *  §6): the earlier chunks the teacher declared for it in plan_init, as
+ *  chips at the top of the dock band. Each opens as an instant lookup.
+ *  Renders nothing when the current node builds on no chunk. */
+export function CurrentBuildsOn({ messages }: { messages: readonly PopupMessage[] }) {
+	const tree = useMemo(() => latestTree(messages), [messages]);
+	const current = useMemo(
+		() => (tree ? derivePlanStatuses(tree, messages as Parameters<typeof derivePlanStatuses>[1]).current : null),
+		[tree, messages],
+	);
+	const ids = tree?.nodes.find((n) => n.id === current)?.buildsOn ?? [];
+	return ids.length > 0 ? <LiveBuildsOnChips ids={ids} /> : null;
+}
+
+/** The chips over the live library (mounted only when there are ids). */
+function LiveBuildsOnChips({ ids }: { ids: readonly string[] }) {
+	const { chunks, byId } = useChunkLibrary();
+	return <BuildsOnChips ids={ids} byId={byId} loaded={chunks !== undefined} />;
 }

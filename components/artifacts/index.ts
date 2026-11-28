@@ -8,6 +8,7 @@ import { ProbeDoneCard } from "@/components/artifacts/probe-done-card";
 import { ToolCallCard } from "@/components/artifacts/tool-call-card";
 import { ProblemCard, ConcludeCard } from "@/components/practice-cards";
 import { ProjectBriefCard, ProjectVerdictCard, ProposeApplyCard } from "@/components/artifacts/apply-cards";
+import { AcceptChunkCard, RequestChunkCard } from "@/components/artifacts/chunk-cards";
 
 /**
  * Artifact renderer registry — the extension point for tool-part UI.
@@ -40,6 +41,9 @@ export const artifactRenderers: Record<string, ComponentType<ArtifactPartProps>>
 	propose_apply: ProposeApplyCard,
 	project_lock: ProjectBriefCard,
 	project_verdict: ProjectVerdictCard,
+	// Chunks (Shinka, docs/shinka-vision.md §6): the ask and the saved sentence.
+	request_chunk: RequestChunkCard,
+	accept_chunk: AcceptChunkCard,
 	// The learner-filesystem set (sources v1): one quiet expandable
 	// tool-call card each — collapsed one-liner (tool name + headline
 	// argument), full input/output on expand.
@@ -59,4 +63,5 @@ export const artifactRenderers: Record<string, ComponentType<ArtifactPartProps>>
 	// discipline (their results are pre-formatted strings too).
 	list_sessions: ToolCallCard,
 	list_propositions: ToolCallCard,
+	list_chunks: ToolCallCard,
 };

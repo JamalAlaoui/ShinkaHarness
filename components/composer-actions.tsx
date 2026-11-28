@@ -20,8 +20,10 @@ export function ComposerActions({ picker, setup }: { picker?: ReactNode; setup?:
 
 /** Count and Clear stay together if the setup action wraps onto another line.
  * These are node counts, even when a whole chain supplied the selection. */
-export function NodePickerControl({ count, onOpen, onClear, disabled, triggerRef }: {
+export function NodePickerControl({ count, chunkCount = 0, onOpen, onClear, disabled, triggerRef }: {
 	count: number;
+	/** Picked chunks (Shinka §6), counted apart from nodes. */
+	chunkCount?: number;
 	onOpen?: () => void;
 	onClear?: () => void;
 	disabled?: boolean;
@@ -37,15 +39,15 @@ export function NodePickerControl({ count, onOpen, onClear, disabled, triggerRef
 				onClick={onOpen}
 				className={
 					"flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 font-ui text-xs transition-colors " +
-					(count > 0
+					(count + chunkCount > 0
 						? "border-border bg-card text-foreground hover:bg-accent"
 						: "border-dashed border-border/80 bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground")
 				}
 			>
 				<DumbbellIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-				{count > 0 ? `${count} ${count === 1 ? "node" : "nodes"} selected` : "Pick nodes"}
+				{pickLabel(count, chunkCount)}
 			</button>
-			{count > 0 && (
+			{count + chunkCount > 0 && (
 				<button
 					type="button"
 					data-testid="practice-props-clear"
@@ -58,4 +60,11 @@ export function NodePickerControl({ count, onOpen, onClear, disabled, triggerRef
 			)}
 		</div>
 	);
+}
+
+function pickLabel(count: number, chunkCount: number): string {
+	const parts: string[] = [];
+	if (count > 0) parts.push(`${count} ${count === 1 ? "node" : "nodes"}`);
+	if (chunkCount > 0) parts.push(`${chunkCount} ${chunkCount === 1 ? "chunk" : "chunks"}`);
+	return parts.length ? `${parts.join(", ")} selected` : "Pick nodes";
 }

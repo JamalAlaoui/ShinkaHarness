@@ -21,6 +21,7 @@ import { PathInput } from "@/components/path-input";
 import { AttachFilesButton } from "@/components/attach-files-button";
 import { SessionStarter } from "@/components/start-session";
 import type { TurnUsage } from "@/src/core";
+import { ChunkPickContext } from "@/components/chunk-picker";
 
 /**
  * Home — the knowledge graph is the main view, full-bleed edge to edge
@@ -112,6 +113,9 @@ export function Home({
 	const [chainSelectOpen, setChainSelectOpen] = useState(false);
 	// The chain table is CONTROLLED off this id set (the lifted pick).
 	const pickedIds = useMemo(() => new Set(practiceProps.map((p) => p.id)), [practiceProps]);
+	// Picked chunks (Shinka §6): the picker's Chunks tab writes this set;
+	// like proposition picks, they ride the creation in either mode.
+	const [chunkIds, setChunkIds] = useState<ReadonlySet<string>>(() => new Set());
 
 	/* FINISH DICTATION FIRST (owner, 2026-10-01): Enter may arrive while a
 	 * run is live with the topic still deferred in the run's buffer — stop
@@ -162,7 +166,9 @@ export function Home({
 			const target = await starterRef.current.start({
 				title: t,
 				...(mode === "practice" ? { kind: "practice" } : { apply }),
-				...(practiceProps.length > 0 ? { graphContext: { propositions: practiceProps } } : {}),
+				...(practiceProps.length > 0 || chunkIds.size > 0
+					? { graphContext: { propositions: practiceProps, ...(chunkIds.size > 0 ? { chunks: [...chunkIds] } : {}) } }
+					: {}),
 			}, fetch, JSON.stringify(catalog?.slots.strong));
 			router.push(target);
 		} catch {
@@ -193,6 +199,7 @@ export function Home({
 			    chrome's survivors; data, extraction, and the pick flow are
 			    untouched, and the chain table stays behind its button. */}
 			<div ref={bodyRef} className="absolute inset-0">
+			<ChunkPickContext.Provider value={{ selected: chunkIds, onChange: setChunkIds }}>
 			<main className="absolute inset-0">
 				{rendering ? (
 					<GraphView
@@ -211,6 +218,7 @@ export function Home({
 					/>
 				)}
 			</main>
+			</ChunkPickContext.Provider>
 
 
 			{/* New session — same floating blob as the chat composer, docked
@@ -227,11 +235,12 @@ export function Home({
 					    shows the pick HINT so the affordance is discoverable;
 					    teaching mode with nothing picked renders nothing. */}
 					<ComposerActions
-						picker={(practiceProps.length > 0 || mode === "practice") && (
+						picker={(practiceProps.length > 0 || chunkIds.size > 0 || mode === "practice") && (
 							<NodePickerControl
 								count={practiceProps.length}
+								chunkCount={chunkIds.size}
 								onOpen={() => setChainSelectOpen(true)}
-								onClear={() => setPracticeProps([])}
+								onClear={() => { setPracticeProps([]); setChunkIds(new Set()); }}
 							/>
 						)}
 						setup={zeroKeys ? (

@@ -77,6 +77,7 @@ import { DeleteSourceDialog } from "@/components/delete-source-dialog";
 import { LatexGlyph } from "@/components/latex-glyph";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import { TreeCell, TreeCheckbox, TreeDisclosure, TreeGuide, TreeHeader, TreeSelectionSpacer, TreeSeparator, treeBranchLayout, treeColumnLayout, treeRowLayout } from "./tree-presentation";
+import { ChunkPickerBody, useChunkPick } from "@/components/chunk-picker";
 
 /** The sortable columns (owner ruling: all three — consistency). */
 export type ChainSortCol = "name" | "props" | "created";
@@ -702,6 +703,11 @@ export function ChainTableOverlay({
 	onSelectionChange?: (next: ReadonlySet<string>) => void;
 }) {
 	const [query, setQuery] = useState("");
+	// The practice picker's tabs (Shinka §6): Map (this table) and Chunks —
+	// only while picking, and only when a pick flow provides chunk selection.
+	const chunkPick = useChunkPick();
+	const [tab, setTab] = useState<"map" | "chunks">("map");
+	const showTabs = !!selectMode && !!chunkPick;
 	const [sort, setSort] = useState<ChainSort>({ col: "name", dir: 1 });
 	const [internalSelection, setInternalSelection] = useState<ReadonlySet<string>>(() => new Set());
 	const [expandedClusters, setExpandedClusters] = useState<ReadonlySet<string>>(() => new Set());
@@ -821,7 +827,24 @@ export function ChainTableOverlay({
 				style={registerInteraction ? { zIndex: 100 + layer.order } : undefined}
 			>
 				{directoryFailure && <p role="alert" className="px-3 py-1 text-xs text-error">{directoryFailure}</p>}
-				<ChainTableBody
+				{showTabs && (
+					<div role="tablist" aria-label="Pick from" className="lh-no-drag absolute left-1/2 top-2.5 z-10 flex -translate-x-1/2 gap-1 rounded-lg border border-border/70 bg-card/80 p-0.5 backdrop-blur">
+						{(["map", "chunks"] as const).map((t) => (
+							<button
+								key={t}
+								type="button"
+								role="tab"
+								aria-selected={tab === t}
+								data-testid={`picker-tab-${t}`}
+								onClick={() => setTab(t)}
+								className={"rounded-md px-3 py-1 font-ui text-xs uppercase tracking-wider transition-colors " + (tab === t ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}
+							>
+								{t === "map" ? "Map" : "Chunks"}
+							</button>
+						))}
+					</div>
+				)}
+				{showTabs && tab === "chunks" ? <ChunkPickerBody pick={chunkPick!} onDone={onClose} sidebarToggle={!pickerChrome} /> : <ChainTableBody
 					pickerChrome={pickerChrome}
 					keyboardActive={keyboardActive && !deleteOpen}
 					directory={directory}
@@ -859,7 +882,7 @@ export function ChainTableOverlay({
 					onClose={onClose}
 					selectMode={selectMode}
 					onSelect={onClose}
-				/>
+				/>}
 			</div>
 			{!selectMode && <DeleteSourceDialog open={deleteOpen}
 				sources={deletion?.sources ?? []}

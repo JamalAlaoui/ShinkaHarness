@@ -22,6 +22,8 @@ import { derivedNodeStatus, derivePlanStatuses } from "@/src/core";
 import { Hint } from "@/components/ui/hint";
 import { useAppearance } from "@/components/settings/appearance";
 import { InteractionLayerOwner, useInteractionLayer } from "./interaction-layers";
+import { BuildsOnChips } from "@/components/chunk-peek";
+import { useChunkLibrary } from "@/components/chunk-library";
 
 /**
  * PLAN BLOCKS — the plan lives in the chat (wave 4): persisted
@@ -187,12 +189,35 @@ const NO_EDGES: ReadonlyArray<{ from: string; to: string }> = [];
  * Does NOT measure while the diagram has no layout box (an ancestor with
  * display:none reads 0 widths); the chart layout stays until it shows.
  */
+/** The plan label's "builds on earlier chunks" mark (Shinka §6). */
+export const BUILDS_ON_MARK = "◆";
+
+/** The popup's legend: each node that builds on earlier chunks, with its
+ *  handles (instant lookup). Mounted only when some node builds on one
+ *  (it reads the live library). */
+function BuildsOnLegend({ nodes }: { nodes: ReadonlyArray<{ id: string; title: string; buildsOn?: string[] }> }) {
+	const marked = nodes.filter((n) => n.buildsOn?.length);
+	const { chunks, byId } = useChunkLibrary();
+	return (
+		<div data-testid="plan-builds-on-legend" className="mt-2 flex flex-col gap-1.5 text-xs">
+			{marked.map((n) => (
+				<div key={n.id} className="flex flex-wrap items-center gap-1.5">
+					<span className="text-muted-foreground">{BUILDS_ON_MARK} {n.title}</span>
+					<BuildsOnChips ids={n.buildsOn!} byId={byId} loaded={chunks !== undefined} />
+				</div>
+			))}
+		</div>
+	);
+}
+
 export function usePlanLayout(plan: { nodes: readonly LayoutNode[]; edges: ReadonlyArray<{ from: string; to: string }> } | null) {
 	// Canonical reads can recreate the same plan, and status changes do not
 	// move its boxes. Key the chart and real-font probe on ordered geometry
 	// inputs, not the identities of the record's arrays or view objects.
 	const geometryKey = plan?.nodes.length ? JSON.stringify([
-		plan.nodes.map(({ id, title }) => ({ id, title })),
+		// Shinka §6: a node that builds on earlier chunks carries a ◆ in its
+		// label (the popup's legend names the chunks; the box sizes with it).
+		plan.nodes.map(({ id, title, buildsOn }: LayoutNode & { buildsOn?: readonly string[] }) => ({ id, title: buildsOn?.length ? `${title} ${BUILDS_ON_MARK}` : title })),
 		plan.edges.map(({ from, to }) => ({ from, to })),
 	]) : "";
 	const [nodes, edges] = useMemo((): readonly [readonly LayoutNode[], ReadonlyArray<{ from: string; to: string }>] => (
@@ -825,6 +850,7 @@ export function PlanPopup({ messages, onClose }: { messages: readonly PopupMessa
 					</div>
 				)}
 			</div>
+			{tree?.nodes.some((n) => n.buildsOn?.length) && <BuildsOnLegend nodes={tree.nodes} />}
 		</div>
 		</InteractionLayerOwner.Provider>
 	);

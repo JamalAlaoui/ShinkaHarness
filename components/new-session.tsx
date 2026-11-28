@@ -19,6 +19,7 @@ import { ComposerActions, NodePickerControl } from "@/components/composer-action
 import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { SessionStarter } from "@/components/start-session";
 import type { ChatSettings, GraphSnapshot } from "@/src/core";
+import { ChunkPickContext } from "@/components/chunk-picker";
 
 /** The draft's pick set (owner round 10): the SAME shape the home pick
  *  bar lifts — resolved nodes as the learner SAW them at pick time. */
@@ -53,6 +54,8 @@ export async function startDraftSession(
 	settingsIdentity?: string,
 	/** The per-session Apply choice (Shinka): sent for teaching drafts only. */
 	apply?: boolean,
+	/** Picked chunks (Shinka §6): practice drafts only, ids resolved server-side. */
+	chunkIds?: readonly string[],
 ): Promise<string | null> {
 	const t = text.trim();
 	if (!t) return null;
@@ -62,7 +65,13 @@ export async function startDraftSession(
 	// [id] name: statement lines, target validation's truth set).
 	return starter.start(
 		mode === "practice"
-			? { title: t, kind: "practice", ...(picks && picks.length > 0 ? { graphContext: { propositions: picks } } : {}) }
+			? {
+					title: t,
+					kind: "practice",
+					...((picks && picks.length > 0) || (chunkIds && chunkIds.length > 0)
+						? { graphContext: { propositions: picks ?? [], ...(chunkIds && chunkIds.length > 0 ? { chunks: chunkIds } : {}) } }
+						: {}),
+				}
 			: { title: t, ...(apply !== undefined ? { apply } : {}) },
 		fetchLike,
 		settingsIdentity,
@@ -83,6 +92,7 @@ export function DraftShell({
 	setupCta,
 	mode = "teach",
 	picks = [],
+	chunkCount = 0,
 	onOpenPicker,
 	onClearPicks,
 	overlay,
@@ -107,6 +117,8 @@ export function DraftShell({
 	 *  no graph behind it, so the picker opens the standalone chain-table
 	 *  overlay over fetched snapshot data (owned by NewSession). */
 	picks?: DraftPick[];
+	/** Picked chunks (Shinka §6), counted on the same pill. */
+	chunkCount?: number;
 	onOpenPicker?: () => void;
 	onClearPicks?: () => void;
 	/** THE PICKER SLOT (owner round 10b): the chain-table overlay hosts
@@ -197,8 +209,8 @@ export function DraftShell({
 						<div className="bg-background pb-4">
 							<div className={DOCK}>
 								<ComposerActions
-									picker={(picks.length > 0 || mode === "practice") && (
-										<NodePickerControl count={picks.length} onOpen={onOpenPicker} onClear={onClearPicks} />
+									picker={(picks.length > 0 || chunkCount > 0 || mode === "practice") && (
+										<NodePickerControl count={picks.length} chunkCount={chunkCount} onOpen={onOpenPicker} onClear={onClearPicks} />
 									)}
 									setup={setupCta}
 								/>
@@ -275,6 +287,13 @@ export function NewSession({ initialConfigured, mode = "teach", applyDefault = t
 		picksRef.current = next;
 		setPicks(next);
 	};
+	// Picked chunks (Shinka §6): the picker's Chunks tab writes this set.
+	const [chunkIds, setChunkIds] = useState<ReadonlySet<string>>(() => new Set());
+	const chunkIdsRef = useRef<ReadonlySet<string>>(chunkIds);
+	const applyChunkIds = (next: ReadonlySet<string>) => {
+		chunkIdsRef.current = next;
+		setChunkIds(next);
+	};
 	const [pickerOpen, setPickerOpen] = useState(false);
 	const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
 	const openPicker = () => {
@@ -327,7 +346,8 @@ export function NewSession({ initialConfigured, mode = "teach", applyDefault = t
 		setBusy(true);
 		setStartError(false);
 		void startDraftSession(draft, fetch, mode === "practice" ? "practice" : undefined, mode === "practice" ? picksRef.current : undefined,
-			starterRef.current, JSON.stringify(catalog?.slots.strong), mode === "practice" ? undefined : applyRef.current)
+			starterRef.current, JSON.stringify(catalog?.slots.strong), mode === "practice" ? undefined : applyRef.current,
+			mode === "practice" ? [...chunkIdsRef.current] : undefined)
 			.then((target) => {
 				if (target) router.push(target);
 				else { startingRef.current = false; setBusy(false); }
@@ -349,14 +369,16 @@ export function NewSession({ initialConfigured, mode = "teach", applyDefault = t
 				onSend={send}
 				mode={mode}
 				picks={picks}
+				chunkCount={chunkIds.size}
 				onOpenPicker={openPicker}
-				onClearPicks={() => applyPicks([])}
+				onClearPicks={() => { applyPicks([]); applyChunkIds(new Set()); }}
 				leading={mode === "practice" ? undefined : <ApplyToggleChip on={apply} onChange={setApply} />}
 				overlay={
 					// THE PICKER (owner round 10b): hosted INSIDE the content
 					// column — absolute inset-0 resolves to the column's relative
 					// container, the same confinement the graph view gives it;
 					// never over the sidebar or the traffic lights.
+					<ChunkPickContext.Provider value={{ selected: chunkIds, onChange: applyChunkIds }}>
 					<ChainTableOverlay
 						open={pickerOpen}
 						nodes={snapshot?.propositions ?? []}
@@ -376,6 +398,7 @@ export function NewSession({ initialConfigured, mode = "teach", applyDefault = t
 							applyPicks(next);
 						}}
 					/>
+					</ChunkPickContext.Provider>
 				}
 				setupCta={
 					zeroKeys ? (

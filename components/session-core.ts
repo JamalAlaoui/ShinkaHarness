@@ -26,6 +26,8 @@ import {
 	newNextMessage,
 	newProblemDismissedMarker,
 	newApplyDecisionMessage,
+	newChunkAttemptMessage,
+	requestedNode,
 	newProjectAbandonedMarker,
 	newThinkingMessage,
 	newUserMessage,
@@ -956,6 +958,11 @@ export class SessionModel {
 			// The Apply choice (Shinka): the decision lands the instant the
 			// button fires — the proposal dock leaves, Start draws the divider.
 			optimistic.push({ ...newApplyDecisionMessage(input.proposalCallId, input.start, input.text), id: localId() });
+		} else if (input.type === "chunk-attempt") {
+			// The learner's chunk sentence (Shinka §6): the line lands the instant
+			// Save fires — the dock leaves while the teacher judges it.
+			const node = requestedNode(this.nativeHistory(), input.requestCallId);
+			if (node) optimistic.push({ ...newChunkAttemptMessage(input.requestCallId, node.nodeId, node.nodeTitle, input.sentence), id: localId() });
 		} else if (input.type === "answer") {
 			const tool = pendingCallTool(this.nativeHistory(), input.toolCallId) ?? "quiz";
 			const result = { ...newAnswerResult(input.toolCallId, tool, input.answer), id: localId() };

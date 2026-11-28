@@ -16,4 +16,5 @@ export * from "./contracts/chat.ts";
 export * from "./contracts/jobs.ts";
 export * from "./contracts/probe.ts";
 export * from "./contracts/apply.ts";
+export * from "./contracts/chunks.ts";
 export * from "./contracts/models.ts";

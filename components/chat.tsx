@@ -66,7 +66,7 @@ import {
 	type ModelSlotName,
 } from "@/src/core";
 import { PlanBlock, PlanPopup, latestTree } from "@/components/plan-block";
-import { PlanMarginalia, planExists } from "@/components/plan-window";
+import { CurrentBuildsOn, PlanMarginalia, planExists } from "@/components/plan-window";
 import { MermaidOverlay, SessionMermaidContext, type SessionImage } from "@/components/session-overlay";
 import { AbortTurnDialog, type AbortMode } from "@/components/abort-turn-dialog";
 import { ArrowRightIcon, DumbbellIcon, MessageCircleQuestionIcon, WaypointsIcon } from "lucide-react";
@@ -104,8 +104,10 @@ import type { SessionInputViewReader, SessionViewTargets, NativeQuestionViewStat
 import type { JobRecord, SessionPhase, QuestionAnswerData, QuestionFormDraft, TurnUsage, SessionPricing } from "@/src/core";
 import { isSubagentSteer, newestLearnerTurnFrom } from "./transcript-rows";
 import { PhaseChip, PhaseDivider } from "@/components/phase-divider";
-import { pendingApplyProposal, projectVerdict, sessionComplete, type ApplyDecisionDetails } from "@/src/core";
+import { pendingApplyProposal, pendingChunkRequest, projectVerdict, requestedNode, sessionComplete, type ApplyDecisionDetails } from "@/src/core";
 import { ApplyProposalDock, SessionCompleteLine } from "@/components/apply-dock";
+import { ChunkDock } from "@/components/chunk-dock";
+import { ChunkAttemptLine } from "@/components/artifacts/chunk-cards";
 import { ApplyActionsContext, ProjectAbandonedCard } from "@/components/artifacts/apply-cards";
 import {
 	CompactionCutDivider,
@@ -595,6 +597,10 @@ export function Chat({
 	// owns the composer slot (only its decision is accepted), and a completed
 	// session is read-only. Both fold the NATIVE record, like the gates.
 	const applyProposal = pendingApplyProposal(nativeMessages);
+	// CHUNKS (Shinka §6): a waiting request owns the composer slot too —
+	// only the learner's one sentence is accepted.
+	const chunkRequest = pendingChunkRequest(nativeMessages);
+	const chunkNode = chunkRequest ? requestedNode(nativeMessages, chunkRequest.toolCallId) : null;
 	const complete = sessionComplete(nativeMessages);
 	const passed = complete && projectVerdict(nativeMessages) !== null;
 
@@ -1124,7 +1130,7 @@ export function Chat({
 	// recovers from it. Later compaction requires new input instead.
 	const retryable = !pluginOwnsDock && (status === "ready" || status === "error") && !busy && !compacting && endsInFailedTurn(nativeMessages);
 	const retryFailedTurn = () => retryFailedResponse(send, draftRef);
-	const sendAllowed = !pluginOwnsDock && reconciliation === "ready" && !pending && !activeProblem && !applyProposal && !complete && !compacting && !submissionRunner.occupied;
+	const sendAllowed = !pluginOwnsDock && reconciliation === "ready" && !pending && !activeProblem && !applyProposal && !chunkRequest && !complete && !compacting && !submissionRunner.occupied;
 	const pendingTextTarget = textTarget();
 	const pendingTextInput = !!pendingTextTarget && !!pluginManager?.hasPendingSubmissionInput(pendingTextTarget);
 	const pendingThinkingTarget = thinkingTarget();
@@ -1838,6 +1844,8 @@ export function Chat({
 											}
 											case "data-project-abandoned":
 												return <ProjectAbandonedCard key={pi} />;
+											case "data-chunk-attempt":
+												return <ChunkAttemptLine key={pi} data={part.data} />;
 											case "data-practice-next":
 												// The learner's move-on signal (owner round 16): a compact
 												// centered mono-caps line — chrome, the dismissal register.
@@ -2113,6 +2121,7 @@ export function Chat({
 					chatId={chatId}
 					onModelChange={recordSelectedModel}
 					plan={hasPlan ? <PlanMarginalia messages={messages} /> : undefined}
+					buildsOn={hasPlan ? <CurrentBuildsOn messages={messages} /> : undefined}
 					onOpenPlan={() => setPlanOpen(true)}
 					requiresReveal={requiresReveal}
 					readingThinking={readingThinkingSeed.value}
@@ -2147,6 +2156,14 @@ export function Chat({
 					}
 					composer={complete ? (
 						<SessionCompleteLine passed={passed} />
+					) : chunkRequest ? (
+						<ChunkDock
+							key={chunkRequest.toolCallId}
+							nodeTitle={chunkNode?.nodeTitle ?? chunkRequest.input.nodeId}
+							disabled={busy || compacting || reconciliation !== "ready"}
+							onSubmit={(sentence) => void send({ type: "chunk-attempt", requestCallId: chunkRequest.toolCallId, sentence })}
+							onEscape={dictation.active ? dictation.cancel : undefined}
+						/>
 					) : applyProposal ? (
 						<ApplyProposalDock
 							note={(applyProposal.input as { note?: string } | undefined)?.note}
@@ -2453,6 +2470,7 @@ export function DockOverlay({
 	onModelChange,
 	onReserve,
 	plan,
+	buildsOn,
 	onOpenPlan,
 	dictationSlot,
 	dictationCancel,
@@ -2519,6 +2537,8 @@ export function DockOverlay({
 	/** The plan marginalia's content (the bare diagram) — rendered only
 	 *  while a question owns the band. Null until a plan exists. */
 	plan?: React.ReactNode;
+	/** The current plan node's "builds on" chunk handles (Shinka §6). */
+	buildsOn?: React.ReactNode;
 	/** Opens the full-DAG popup (the marginalia + chip share it). */
 	onOpenPlan: () => void;
 	/** The dictation strip (STT wave): rendered in the stats bar's middle
@@ -2957,6 +2977,7 @@ export function DockOverlay({
 					    rounding starts, truncated, no background, no container. A
 					    line dies when its card lands (visibleQueuedSteers). */}
 					<QueuedSteersBody steers={queuedSteers} />
+					{buildsOn && <div className="mb-2 px-1 empty:hidden">{buildsOn}</div>}
 					{/* The reading-thinking field (owner 2026-10-03): mounted while a
 					    teach-phase check waits — the same cue that collapses it. It
 					    claims dictated speech until the learner reveals the check

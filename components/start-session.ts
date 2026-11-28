@@ -5,7 +5,8 @@ interface SessionCreation {
 	kind?: "practice";
 	/** The per-session Apply choice (Shinka): teaching sessions only. */
 	apply?: boolean;
-	graphContext?: { propositions: readonly { id: string; name: string; statement: string }[] };
+	/** `chunks` (Shinka §6): picked chunk ids — the server resolves them. */
+	graphContext?: { propositions: readonly { id: string; name: string; statement: string }[]; chunks?: readonly string[] };
 }
 
 /** Per source-composer instance. Retain a successful creation if storage

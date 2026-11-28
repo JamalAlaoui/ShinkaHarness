@@ -56,6 +56,16 @@ export function pendingChunkRequest(messages: readonly LhMessage[]): ApplyToolCa
 	return attemptFor(messages, latest.toolCallId) ? null : latest;
 }
 
+/** The node a request_chunk call asked about: its call argument, titled by
+ *  the result's details (the dock and the optimistic attempt read this). */
+export function requestedNode(messages: readonly LhMessage[], requestCallId: string): { nodeId: string; nodeTitle: string } | null {
+	const call = cleanCalls<RequestChunkInput>(messages, REQUEST_CHUNK_TOOL).find((c) => c.toolCallId === requestCallId);
+	if (!call) return null;
+	const result = messages.find((m) => m.role === "toolResult" && (m as { toolCallId?: string }).toolCallId === requestCallId);
+	const title = (result as { details?: { nodeTitle?: unknown } } | undefined)?.details?.nodeTitle;
+	return { nodeId: call.input.nodeId, nodeTitle: typeof title === "string" && title ? title : call.input.nodeId };
+}
+
 /** Clean accept_chunk calls with their record indices, oldest first. */
 function acceptIndices(messages: readonly LhMessage[]): number[] {
 	return cleanCalls(messages, ACCEPT_CHUNK_TOOL)

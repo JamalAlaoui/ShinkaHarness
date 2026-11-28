@@ -18,11 +18,13 @@ import { cn } from "@/lib/utils";
 export interface GraphContextData {
 	propositions: { id: string; name: string; statement: string }[];
 	chains: string[];
+	/** Picked chunks (Shinka §6): the learner's sentence at pick time. */
+	chunks?: { id: string; label: string; sentence: string; propositionIds: string[] }[];
 }
 
 export function GraphContextCard({ data }: { data: GraphContextData }) {
 	const [open, setOpen] = useState(false);
-	const { propositions = [], chains = [] } = data ?? {};
+	const { propositions = [], chains = [], chunks = [] } = data ?? {};
 	const noun = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 	return (
 		<div data-testid="graph-context-card" className="my-1">
@@ -35,12 +37,19 @@ export function GraphContextCard({ data }: { data: GraphContextData }) {
 				<ChevronRightIcon aria-hidden="true" className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")} />
 				<span className="font-medium">Graph context</span>
 				<span className="min-w-0 flex-1 truncate">
+					{chunks.length > 0 ? `${noun(chunks.length, "chunk", "chunks")} · ` : ""}
 					{noun(propositions.length, "proposition", "propositions")}
 					{chains.length > 0 ? ` · ${noun(chains.length, "chain", "chains")}` : ""}
 				</span>
 			</button>
 			{open && (
 				<div data-testid="graph-context-body" className="mt-1 space-y-1 rounded-lg border border-dashed border-border/70 px-4 py-3 text-xs">
+					{chunks.map((c) => (
+						<div key={c.id} data-testid={`graph-context-chunk-${c.id}`} className="leading-relaxed">
+							<span className="font-medium text-foreground/80">◆ {c.label}</span>
+							<span className="text-muted-foreground"> — {c.sentence}</span>
+						</div>
+					))}
 					{propositions.map((p) => (
 						<div key={p.id} data-testid={`graph-context-prop-${p.id}`} className="leading-relaxed">
 							<span className="font-medium text-foreground/80">{p.name}</span>
