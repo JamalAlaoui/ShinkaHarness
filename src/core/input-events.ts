@@ -50,7 +50,10 @@ import {
 } from "./native-messages.ts";
 import { QUESTION_TOOLS, toolQuestionKind } from "./pending.ts";
 import { activeProjectLock, pendingApplyProposal, sessionComplete } from "./apply.ts";
-import { newApplyDecisionMessage, newProjectAbandonedMarker } from "./native-messages.ts";
+import { newApplyDecisionMessage, newChunkAttemptMessage, newProjectAbandonedMarker } from "./native-messages.ts";
+import { pendingChunkRequest } from "./chunks.ts";
+import { CHUNK_PENDING_ERROR } from "./contracts/chunks.ts";
+import type { PlanTree } from "./contracts/plan.ts";
 import { isPluginQuestionJson, type JsonValue, type PluginQuestionOccurrence } from "./plugin-questions.ts";
 import { preparePluginProblemSubmissionImages, type PluginProblemSubmissionImages } from "./plugin-submissions.ts";
 
@@ -82,7 +85,10 @@ export type ChatInput =
 	/** The learner's choice on a propose_apply card (Shinka, the Apply
 	 *  phase): Start project, or Not yet with optional text. Runs a normal
 	 *  turn — the mentor's first on Start, the teacher's on Not yet. */
-	| { type: "apply-decision"; proposalCallId: string; start: boolean; text?: string };
+	| { type: "apply-decision"; proposalCallId: string; start: boolean; text?: string }
+	/** The learner's one-sentence chunk answering a request_chunk call
+	 *  (Shinka, chunks): runs a normal teacher turn that judges it. */
+	| { type: "chunk-attempt"; requestCallId: string; sentence: string };
 
 /** The read-only refusal text (a completed Apply session). */
 export const SESSION_COMPLETE_ERROR = "This session is complete — it can be read but not continued.";
@@ -307,6 +313,11 @@ export function parseChatInput(input: unknown): ChatInput {
 			if (i.text !== undefined && typeof i.text !== "string") throw new ChatInputError("apply-decision text must be text");
 			return { type: "apply-decision", proposalCallId: i.proposalCallId, start: i.start, ...(typeof i.text === "string" ? { text: i.text } : {}) };
 		}
+		case "chunk-attempt": {
+			if (typeof i.requestCallId !== "string" || !i.requestCallId) throw new ChatInputError("chunk-attempt input requires requestCallId");
+			if (typeof i.sentence !== "string" || !i.sentence.trim()) throw new ChatInputError("chunk-attempt input requires a non-empty sentence");
+			return { type: "chunk-attempt", requestCallId: i.requestCallId, sentence: i.sentence };
+		}
 		default:
 			throw new ChatInputError(`unknown input type: ${String(i.type)}`);
 	}
@@ -322,7 +333,7 @@ export function parseChatInput(input: unknown): ChatInput {
  * double-answering.
  */
 export function inputAppends(
-	record: { messages: LhMessage[]; kind?: string },
+	record: { messages: LhMessage[]; kind?: string; tree?: PlanTree },
 	input: ChatInput,
 ): LhMessage[] {
 	assertPluginQuestionInputAllowed(record.messages, input);
@@ -333,6 +344,11 @@ export function inputAppends(
 	const proposal = pendingApplyProposal(record.messages);
 	if (proposal && (input.type === "text" || input.type === "thinking" || input.type === "next")) {
 		throw new ChatInputError("Choose Start project or Not yet on the Apply proposal first");
+	}
+	// THE CHUNK GATE (Shinka): a waiting request takes only the sentence.
+	const chunkRequest = pendingChunkRequest(record.messages);
+	if (chunkRequest && (input.type === "text" || input.type === "thinking" || input.type === "next")) {
+		throw new ChatInputError(CHUNK_PENDING_ERROR);
 	}
 	switch (input.type) {
 		case "plugin-problem-submission":
@@ -382,6 +398,14 @@ export function inputAppends(
 				throw new ChatInputError("apply-decision input targets no pending Apply proposal");
 			}
 			return [newApplyDecisionMessage(input.proposalCallId, input.start, input.text)];
+		}
+		case "chunk-attempt": {
+			if (!chunkRequest || chunkRequest.toolCallId !== input.requestCallId) {
+				throw new ChatInputError("chunk-attempt input targets no pending chunk request");
+			}
+			const nodeId = chunkRequest.input.nodeId;
+			const nodeTitle = record.tree?.nodes.find((n) => n.id === nodeId)?.title ?? nodeId;
+			return [newChunkAttemptMessage(input.requestCallId, nodeId, nodeTitle, input.sentence)];
 		}
 	}
 }

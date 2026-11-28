@@ -56,6 +56,7 @@ export interface PlanNode {
     id: string;
     title: string;
     summary?: string;
+    buildsOn?: string[];
 }
 ```
 
@@ -64,6 +65,7 @@ export interface PlanNode {
 - [id](#plannode-id)
 - [title](#plannode-title)
 - [summary](#plannode-summary)
+- [buildsOn](#plannode-buildson)
 
 ### PlanNode id
 
@@ -87,6 +89,16 @@ title: string;
 
 ```ts
 summary?: string;
+```
+
+### PlanNode buildsOn
+
+Shinka §6: ids of earlier chunks (the learner's library) this node
+builds on — declared by the teacher in plan_init. Drives the "builds
+on" handles and the nesting of the node's own chunk.
+
+```ts
+buildsOn?: string[];
 ```
 
 ## PlanTree

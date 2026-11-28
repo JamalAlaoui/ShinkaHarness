@@ -44,6 +44,7 @@ function snapshot(tree: PlanTree, messages: readonly LhMessage[]): PlanBlockData
 			id: n.id,
 			title: n.title,
 			status: statuses.current === n.id ? "current" : statuses.visited.has(n.id) ? "visited" : "upcoming",
+			...(n.buildsOn?.length ? { buildsOn: [...n.buildsOn] } : {}),
 		})),
 		edges: tree.edges.map((e) => ({ from: e.from, to: e.to })),
 	};

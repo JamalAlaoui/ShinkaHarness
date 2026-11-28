@@ -17,6 +17,10 @@ export interface PlanNode {
 	title: string;
 	/** 1-2 sentences: what this node covers. */
 	summary?: string;
+	/** Shinka §6: ids of earlier chunks (the learner's library) this node
+	 *  builds on — declared by the teacher in plan_init. Drives the "builds
+	 *  on" handles and the nesting of the node's own chunk. */
+	buildsOn?: string[];
 }
 
 export interface PlanEdge {

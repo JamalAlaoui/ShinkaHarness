@@ -41,8 +41,8 @@ function cleanResultIds(messages: readonly LhMessage[], toolName: string): Set<s
 }
 
 /** Every clean call of `toolName`, oldest first. Calls in failed/aborted
- *  generations never executed and are skipped. */
-function cleanCalls<T>(messages: readonly LhMessage[], toolName: string): ApplyToolCall<T>[] {
+ *  generations never executed and are skipped. (Shared with the chunk folds.) */
+export function cleanCalls<T>(messages: readonly LhMessage[], toolName: string): ApplyToolCall<T>[] {
 	const clean = cleanResultIds(messages, toolName);
 	const out: ApplyToolCall<T>[] = [];
 	for (const m of messages) {
@@ -58,7 +58,8 @@ function cleanCalls<T>(messages: readonly LhMessage[], toolName: string): ApplyT
 	return out;
 }
 
-function markersOf<T>(messages: readonly LhMessage[], customType: LhMarkerMessage["customType"]): Array<{ marker: LhMarkerMessage; index: number; details: T }> {
+/** Every marker of one customType, with its record index. */
+export function markersOf<T>(messages: readonly LhMessage[], customType: LhMarkerMessage["customType"]): Array<{ marker: LhMarkerMessage; index: number; details: T }> {
 	const out: Array<{ marker: LhMarkerMessage; index: number; details: T }> = [];
 	messages.forEach((m, index) => {
 		if (m.role === "custom" && (m as LhMarkerMessage).customType === customType) {

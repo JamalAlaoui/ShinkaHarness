@@ -162,6 +162,26 @@ export interface GraphStore {
 	}): void;
 }
 
+// ─── ChunkStore — the learner's chunk library (data/chunks) ──────────────────
+
+/** Shinka §6: the first core store of LEARNER state — apart from the graph
+ *  ledgers, which stay objective. One small JSON file, read-modify-write. */
+export interface ChunkStore {
+	/** Every chunk, oldest first. */
+	list(): import("./contracts/chunks.ts").Chunk[];
+	get(id: string): import("./contracts/chunks.ts").Chunk | null;
+	/** Persist a new chunk (its id is the caller's). */
+	create(chunk: import("./contracts/chunks.ts").Chunk): void;
+	/** Replace a chunk's sentence (the learner's free edit); null if absent. */
+	updateSentence(id: string, sentence: string): import("./contracts/chunks.ts").Chunk | null;
+	/** Remove one chunk and strip its id from every other chunk's `contains`.
+	 *  False if absent. */
+	delete(id: string): boolean;
+	/** Remove every chunk born in one session (session deletion, delete-nodes
+	 *  mode) — same `contains` stripping. Returns the count removed. */
+	deleteBySession(chatId: string): number;
+}
+
 /** Separate from graph ledgers and source identity, for future shared views. */
 export interface SourceOrganizationStore {
 	read(): import("./source-organization.ts").SourceOrganization;

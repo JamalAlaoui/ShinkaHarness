@@ -51,6 +51,7 @@ import { activeCompactionOf, keptIndexFor } from "./compaction.ts";
 import { parseQuestionInput } from "./tool-parts.ts";
 import { expandCitationsForModel } from "./citations.ts";
 import { applyDecisionText, PROPOSE_APPLY_TOOL, type ApplyDecisionDetails, type ProjectAbandonedDetails } from "./contracts/apply.ts";
+import { chunkAttemptText, REQUEST_CHUNK_TOOL, type ChunkAttemptDetails } from "./contracts/chunks.ts";
 import { readPluginQuestionMessageAnnotation, readPluginQuestionAnswer, readPluginQuestionCancellation, samePluginQuestionOccurrence, type PluginQuestionAnnotationRead, type PluginQuestionOccurrence, type PluginQuestionOccurrenceMap, type PluginQuestionSnapshot } from "./plugin-questions.ts";
 
 /** The hard-invariant wording for an aborted turn's unanswered calls —
@@ -87,7 +88,8 @@ export interface LhMarkerMessage {
 		| "side-question"
 		| "side-question-told"
 		| "apply-decision"
-		| "project-abandoned";
+		| "project-abandoned"
+		| "chunk-attempt";
 	/** The model-facing text ("" for plan blocks — UI-only). */
 	content: string;
 	display: boolean;
@@ -435,6 +437,24 @@ export function newProjectAbandonedMarker(lockCallId: string): LhMarkerMessage {
 		role: "custom",
 		customType: "project-abandoned",
 		content: "",
+		display: true,
+		details,
+		timestamp: Date.now(),
+	};
+}
+
+// ─── chunks (docs/shinka-vision.md §6) ──────────────────────────────────────
+
+/** The learner's one-sentence chunk answering a request_chunk call — an
+ *  input event, not the call's result (the call was acked at request time).
+ *  The model reads chunkAttemptText; accept_chunk saves `sentence` verbatim. */
+export function newChunkAttemptMessage(requestCallId: string, nodeId: string, nodeTitle: string, sentence: string): LhMarkerMessage {
+	const details: ChunkAttemptDetails = { requestCallId, nodeId, nodeTitle, sentence: sentence.trim() };
+	return {
+		id: newMessageId(),
+		role: "custom",
+		customType: "chunk-attempt",
+		content: chunkAttemptText(nodeTitle, details.sentence),
 		display: true,
 		details,
 		timestamp: Date.now(),
@@ -1024,7 +1044,7 @@ export function nativeInputCause(message: AgentMessage, history: readonly AgentM
 	if (message.role === "system" || message.role === "assistant") return "neutral";
 	if (message.role === "custom") {
 		if (["probe-handoff", "subagent-steer", "subagent-abort"].includes(message.customType)) return "automatic";
-		if (["practice-thinking", "plugin-problem-submission", "practice-next", "apply-decision"].includes(message.customType)) return "learner";
+		if (["practice-thinking", "plugin-problem-submission", "practice-next", "apply-decision", "chunk-attempt"].includes(message.customType)) return "learner";
 		return ["graph-context", "plan-block", "problem-dismissed", "compaction", "side-question", "side-question-told", "project-abandoned"].includes(message.customType) ? "neutral" : "unrecognizable";
 	}
 	if (message.role === "toolResult") {
@@ -1119,6 +1139,9 @@ export function needsContinuation(record: readonly LhMessage[]): boolean {
 	// APPLY (Shinka): a batch acking propose_apply owes nothing either — the
 	// call ended the turn deliberately; the learner's choice is the next input.
 	if (results.some((m) => !m.isError && m.toolName === PROPOSE_APPLY_TOOL)) return false;
+	// CHUNKS (Shinka): so does a batch acking request_chunk — the learner's
+	// sentence is the next input.
+	if (results.some((m) => !m.isError && m.toolName === REQUEST_CHUNK_TOOL)) return false;
 	const answered = new Set(results.map((m) => m.toolCallId));
 	const calls = (content as Array<{ type?: string; id?: string; name?: string }>).filter(
 		(b) => b.type === "toolCall" && typeof b.id === "string",

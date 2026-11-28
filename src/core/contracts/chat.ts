@@ -288,7 +288,7 @@ export interface PlanBlockData {
 	current: string | null;
 	/** All nodes of the authored tree. Statuses are the snapshot's,
 	 * derived at emission time — the block never re-derives at render. */
-	nodes: Array<{ id: string; title: string; status: PlanNodeStatus }>;
+	nodes: Array<{ id: string; title: string; status: PlanNodeStatus; buildsOn?: string[] }>;
 	edges: Array<{ from: string; to: string }>;
 }
 
