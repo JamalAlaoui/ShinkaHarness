@@ -15,6 +15,16 @@ import {
 	type TeacherToolContext,
 } from "./tools.ts";
 import { practiceTools, createPracticeGate, type PracticeGate, type PracticeToolContext } from "./tools/practice.ts";
+import { createMentorGate, mentorProjectTools, type ApplyToolContext } from "./tools/apply.ts";
+import { jobTools, type JobToolContext } from "./tools/jobs.ts";
+import { lsTool } from "./tools/ls.ts";
+import { findTool } from "./tools/find.ts";
+import { grepTool } from "./tools/grep.ts";
+import { createShowImageTool } from "./tools/show-image.ts";
+import { filterEnabledTools } from "../core/pending.ts";
+import { activeProjectLock } from "../core/apply.ts";
+import { PROJECT_LOCK_TOOL, PROJECT_VERDICT_TOOL, PROPOSE_APPLY_TOOL } from "../core/contracts/apply.ts";
+import type { ChatStore } from "../core/ports.ts";
 import { pluginProblemTools, isPluginProblemPoseAcknowledgment, type NativePluginProblemContribution } from "./plugin-problem-tools.ts";
 import { healToolRecord, withArgumentHeal } from "./tools/heal.ts";
 import { sendToUserApplies, sendToUserTool } from "./tools/send-to-user.ts";
@@ -54,13 +64,14 @@ import { PluginQuestionLedger, type NativePluginQuestionContribution } from "./p
 
 /** Which agent's prompt directory to compose. Practice (2026-10-04)
  *  composes ONLY its own directory — see prompt-segments.ts. */
-export type AgentKind = "prober" | "teacher" | "practice";
+export type AgentKind = "prober" | "teacher" | "practice" | "mentor";
 
 /** Reserve conversation builtins even when role/mechanics/settings gates hide them.
  * New builtin names must join this catalog; actual turn tools are reserved too. */
 export const CONVERSATION_TOOL_NAMES = Object.freeze([
 	...QUESTION_TOOLS, ...TOGGLEABLE_TOOLS, "probe_done", "read", "ls", "find", "grep",
 	"plan_init", "list_sessions", "list_propositions", "problem", "conclude", sendToUserTool.name,
+	PROPOSE_APPLY_TOOL, PROJECT_LOCK_TOOL, PROJECT_VERDICT_TOOL,
 ] as const);
 
 // P2 (2026-09-19): segment discovery + override resolution live in ONE
@@ -101,6 +112,7 @@ const composedInstructions: Record<AgentKind, string> = {
 	prober: composeInstructions("prober"),
 	teacher: composeInstructions("teacher"),
 	practice: composeInstructions("practice"),
+	mentor: composeInstructions("mentor"),
 };
 
 // Money channel (wave 4): the chat-handler passes a per-turn collector;
@@ -188,7 +200,8 @@ function makeQuestionStopper(kind: AgentKind) {
 			context.message.content
 				.filter((c) => c.type === "toolCall" && c.name !== undefined && (
 					(QUESTION_TOOLS as readonly string[]).includes(c.name) ||
-					(kind === "practice" && c.name === PRACTICE_PROBLEM_TOOL)
+					(kind === "practice" && c.name === PRACTICE_PROBLEM_TOOL) ||
+					(kind === "teacher" && c.name === PROPOSE_APPLY_TOOL)
 				))
 				.map((c) => c.id!),
 		);
@@ -202,7 +215,10 @@ function makeQuestionStopper(kind: AgentKind) {
 }
 
 function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: AgentTool<any, any>[], nodeExists?: (nodeId: string) => boolean,
-	practice?: { gate: PracticeGate; graphNodes: PracticeToolContext["graphNodes"] }) {
+	practice?: { gate: PracticeGate; graphNodes: PracticeToolContext["graphNodes"] },
+	/** Per-turn dynamic instructions appended after the composed prompt (the
+	 *  mentor's active project lock — it must survive compaction). */
+	extraInstructions?: string) {
 	// Practice never reaches the role fallback (the handler ALWAYS injects
 	// the session's conversation engine — practice rides the same
 	// conversation-spec resolution as teaching); the cast keeps AgentKind
@@ -214,7 +230,8 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 	const composedPrompt = opts.promptSwitches
 		? composeInstructions(kind, opts.promptSwitches)
 		: composedInstructions[kind]!;
-	const builtinPrompt = narrationGuard ? `${composedPrompt}\n\n---\n\n${SEND_TO_USER_DELIVERY_RULE}` : composedPrompt;
+	const guardedPrompt = narrationGuard ? `${composedPrompt}\n\n---\n\n${SEND_TO_USER_DELIVERY_RULE}` : composedPrompt;
+	const builtinPrompt = extraInstructions ? `${guardedPrompt}\n\n---\n\n${extraInstructions}` : guardedPrompt;
 	// Bind native read and preserve the kind/model-aware Claude output gate
 	// before resolving additive plugins. Explicit registries remain caller-owned.
 	const builtinTools = [
@@ -225,7 +242,9 @@ function baseAgentOptions(kind: AgentKind, opts: AgentBuildOptions, tools: Agent
 			? [withArgumentHeal(sendToUserTool)]
 			: []),
 	];
-	const contributions = opts.tools === undefined && opts.chatId && opts.pluginContributions
+	// The mentor takes no plugin contributions in v1 (the defense is plain
+	// conversation; docs/shinka-vision.md §4).
+	const contributions = opts.tools === undefined && opts.chatId && opts.pluginContributions && kind !== "mentor"
 		? opts.pluginContributions({ chatId: opts.chatId, agent: kind }, [...CONVERSATION_TOOL_NAMES, ...builtinTools.map(tool => tool.name)])
 		: undefined;
 	const questionLedger = contributions?.questionTypes?.length && opts.chatId
@@ -403,6 +422,55 @@ export function createPracticeAgent(ctx: PracticeToolContext, opts: AgentBuildOp
 	if (opts.tools !== undefined) return baseAgentOptions("practice", opts, Object.values(opts.tools));
 	const gate = createPracticeGate(ctx);
 	return baseAgentOptions("practice", opts, Object.values(practiceTools(ctx, gate)), undefined, { gate, graphNodes: ctx.graphNodes });
+}
+
+/** What the mentor's registry closes over (the composition root wires it). */
+export interface MentorToolContext extends ApplyToolContext {
+	chatStore: ApplyToolContext["chatStore"] & Pick<ChatStore, "saveImageSnapshot">;
+	jobStore: JobToolContext["jobStore"];
+	spawn: JobToolContext["spawn"];
+	searchAvailable?: () => boolean;
+}
+
+/** The mentor's per-turn restatement of the active project lock (hidden
+ *  checks included — the model's eyes only). Rebuilt from the record every
+ *  turn, so compaction can never drop the commitment. Exported for tests. */
+export function activeLockInstructions(messages: Parameters<typeof activeProjectLock>[0]): string {
+	const lock = activeProjectLock(messages);
+	if (!lock) return "## The active project lock\n\nNo project is locked yet.";
+	const { title, brief, deliverables, hiddenChecks } = lock.input;
+	const list = (items: unknown) => (Array.isArray(items) ? items : []).map((item, i) => `${i + 1}. ${String(item)}`).join("\n");
+	return [
+		"## The active project lock",
+		`**Title:** ${title}`,
+		`**Brief (shown to the learner):** ${brief}`,
+		`**Deliverables (shown to the learner):**\n${list(deliverables)}`,
+		`**Hidden checks (never reveal before a pass; checkCoverage follows this order):**\n${list(hiddenChecks)}`,
+	].join("\n\n");
+}
+
+/**
+ * The MENTOR (Shinka, the Apply phase): built from the learner's Start on a
+ * propose_apply card onward. Its registry: project_lock + project_verdict,
+ * the learner-file readers, show_image, and the research + pdf jobs (user
+ * toggles apply). The active lock rides the system prompt every turn.
+ */
+export function createMentorAgent(ctx: MentorToolContext, opts: AgentBuildOptions = {}) {
+	const extra = activeLockInstructions(ctx.chatStore.getChat(ctx.chatId)?.messages ?? []);
+	if (opts.tools !== undefined) return baseAgentOptions("mentor", opts, Object.values(opts.tools), undefined, undefined, extra);
+	const gate = createMentorGate(ctx);
+	const jobs = jobTools({ chatId: ctx.chatId, jobStore: ctx.jobStore, spawn: ctx.spawn, searchAvailable: ctx.searchAvailable });
+	const tools = healToolRecord(filterEnabledTools({
+		...mentorProjectTools(gate),
+		read: readTool,
+		ls: lsTool,
+		find: findTool,
+		grep: grepTool,
+		show_image: createShowImageTool({ chatId: ctx.chatId, chatStore: ctx.chatStore }),
+		...(jobs.research ? { research: jobs.research } : {}),
+		pdf: jobs.pdf!,
+	}, opts.toolToggles));
+	return baseAgentOptions("mentor", opts, Object.values(tools), undefined, undefined, extra);
 }
 
 export type ProberAgent = ReturnType<typeof createProberAgent>;

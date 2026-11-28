@@ -1,11 +1,14 @@
 import type { Usage } from "@earendil-works/pi-ai";
 import {
+	createMentorAgent,
 	createPracticeAgent,
 	createProberAgent,
 	createTeacherAgent,
 	type AgentBuildOptions,
 	type TeachingAgent,
 } from "../agent/teacher-agent.ts";
+import { conversationAgentFor, type ConversationAgent } from "../core/phases.ts";
+import { sessionComplete } from "../core/apply.ts";
 import { piEngineForSpec, type PiEngine } from "../agent/models.ts";
 import { connectionBackgroundAllowed as subscriptionBackgroundAllowed, connectionScopeCurrent, isSubscriptionProvider } from "../agent/subscription-connections.ts";
 import { nativeSubscriptionError } from "../agent/subscription-stream.ts";
@@ -55,7 +58,7 @@ import { sideChats, type SideChatService } from "./side-chat.ts";
 import { SIDE_CONTEXT_BUDGET_ERROR, sideBudgetRetryDrops, sideContextWindow } from "./side-context-budget.ts";
 import { registerTurn, rememberTurnFailure, unregisterTurn } from "./turn-runs.ts";
 import { persistTurn, triggerExtraction, TurnPersistenceError } from "./turn-service.ts";
-import { hasProbeDone, hasUnresolvedQuestion, pendingPluginQuestionOf, pluginQuestionCallsOf, questionCallsOf } from "../core/native-messages.ts";
+import { hasUnresolvedQuestion, pendingPluginQuestionOf, pluginQuestionCallsOf, questionCallsOf } from "../core/native-messages.ts";
 import { samePluginQuestionOccurrence } from "../core/plugin-questions.ts";
 import { composeInstructions } from "../agent/teacher-agent.ts";
 import { ensureCompacted, kickCompaction, effectiveThresholdTokens, projectedContextTokens, compactionInFlight } from "./compaction.ts";
@@ -73,6 +76,7 @@ import {
 	parseChatInput,
 	questionRecoveryAppends,
 	retryDrops,
+	SESSION_COMPLETE_ERROR,
 	type TurnInput,
 } from "../core/input-events.ts";
 import { steerDelivered } from "../core/contracts.ts";
@@ -181,9 +185,20 @@ setJobRespawn((jobId) => void jobRunner.runJob(jobId));
 setFileAccessPolicy(fileAccessPolicy);
 
 /** The route-facing entry: parse {chatId, input} and run one turn. */
+/** The prompt composition a conversation agent's token estimate reads
+ *  (the prober's prompt is approximated by the teacher's, as before). */
+function promptKindFor(agent: ConversationAgent): "teacher" | "practice" | "mentor" {
+	return agent === "practice" ? "practice" : agent === "mentor" ? "mentor" : "teacher";
+}
+
+/** The compaction summarizer's session kind. */
+function compactionKindFor(agent: ConversationAgent): "teach" | "practice" | "probe" | "apply" {
+	return agent === "practice" ? "practice" : agent === "mentor" ? "apply" : agent === "teacher" ? "teach" : "probe";
+}
+
 export async function handleChatRequest(
 	req: Request,
-	buildAgent?: (opts: AgentBuildOptions & { teaching: boolean }) => TeachingAgent,
+	buildAgent?: (opts: AgentBuildOptions & { teaching: boolean; agent: ConversationAgent }) => TeachingAgent,
 	sideContext: Pick<SideChatService, "snapshot"> = sideChats,
 ): Promise<Response> {
 	let body: { chatId?: unknown; input?: unknown };
@@ -214,7 +229,7 @@ export async function handleChatRequest(
 export async function handleChatInput(
 	chatId: string,
 	input: TurnInput,
-	buildAgent?: (opts: AgentBuildOptions & { teaching: boolean }) => TeachingAgent,
+	buildAgent?: (opts: AgentBuildOptions & { teaching: boolean; agent: ConversationAgent }) => TeachingAgent,
 	sideContext: Pick<SideChatService, "snapshot"> = sideChats,
 ): Promise<Response> {
 	await reconcilePluginQuestionCompatibility(stores.chatStore, chatId);
@@ -223,6 +238,8 @@ export async function handleChatInput(
 		return Response.json({ error: "Unknown chat" }, { status: 404 });
 	}
 	let record = initialRecord;
+	// A completed Apply session is read-only (Shinka): nothing composes a turn.
+	if (sessionComplete(record.messages)) return Response.json({ error: SESSION_COMPLETE_ERROR }, { status: 409 });
 
 	const capturedSession = { createdAt: record.createdAt, kind: record.kind };
 	const freshSubmission = input.type === "text" || input.type === "thinking" || input.type === "answer" || input.type === "plugin-question-answer" || input.type === "plugin-problem-submission";
@@ -364,7 +381,7 @@ export async function handleChatInput(
 	const modelIdForCompaction = `${conversationEngine.model.provider}:${conversationEngine.model.id}`;
 	const contextWindow = catalogContextLimits().get(modelIdForCompaction);
 	const thresholdTokens = effectiveThresholdTokens(effective.compaction?.thresholdTokens, contextWindow);
-	const systemPromptTokens = Math.ceil(composeInstructions(record.kind === "practice" ? "practice" : "teacher").length / 4);
+	const systemPromptTokens = Math.ceil(composeInstructions(promptKindFor(conversationAgentFor(record))).length / 4);
 	const estimateModel = effective.compaction.includeReasoning ? conversationEngine.model : undefined;
 	const fitsSideContext = (messages: readonly LhMessage[]) => {
 		const live = messages.filter((message) => (message as { role: string }).role !== "system");
@@ -389,7 +406,7 @@ export async function handleChatInput(
 			engine: compactionEngine,
 			canStart: () => !isTurnRunning(chatId) && connectionBackgroundAllowed(conversation.provider),
 			modelId: modelIdForCompaction,
-			kind: record.kind === "practice" ? "practice" : hasProbeDone(record.messages) ? "teach" : "probe",
+			kind: compactionKindFor(conversationAgentFor(record)),
 			includeReasoning: effective.compaction.includeReasoning,
 			thresholdTokens,
 			systemPromptTokens,
@@ -525,9 +542,14 @@ export async function handleChatInput(
 				preparation.signal.throwIfAborted();
 				appends = submission.finish({ id: chatId, kind: record.kind, messages: record.messages }, outcome);
 			} else appends = submission.finish({ id: chatId, kind: record.kind, messages: record.messages });
-		} else appends = input.type === "steers"
-			? input.steers.filter((s) => !steerDelivered(record.messages, s.id))
-			: inputAppends(record, input);
+		} else {
+			// Re-checked against the record the appends build on (an
+			// abandonment may have landed during the awaited gates above).
+			if (sessionComplete(record.messages)) return Response.json({ error: SESSION_COMPLETE_ERROR }, { status: 409 });
+			appends = input.type === "steers"
+				? input.steers.filter((s) => !steerDelivered(record.messages, s.id))
+				: inputAppends(record, input);
+		}
 	} catch (err) {
 		if (err instanceof ChatInputError) {
 			return Response.json({ error: err.message }, { status: 400 });
@@ -640,7 +662,10 @@ export async function handleChatInput(
 	// the session is still probing: build the PROBER (quiz/ask + probe_done).
 	// Both share this whole composition (write-ahead persist, liveness,
 	// steers, usage, extraction) — only the agent differs.
-	const teaching = hasProbeDone(agentMessages);
+	const agentKind = conversationAgentFor({ kind: record.kind, messages: agentMessages });
+	// The probe is concluded (the pre-Apply hasProbeDone meaning — false for
+	// practice and the prober; the mentor implies a concluded probe).
+	const teaching = agentKind === "teacher" || agentKind === "mentor";
 	// BYOK (owner, 2026-09-22): the conversation chain was resolved by the
 	// turn gate above (chat.model override → strong slot → refused) — the
 	// engine build is pure from here; thinking levels clamp natively.
@@ -732,8 +757,19 @@ export async function handleChatInput(
 	// problem + conclude. buildAgent stays honored (the test seam is
 	// uniform across kinds).
 	const constructed: TeachingAgent = buildAgent
-		? buildAgent({ ...agentOpts, teaching })
-		: record.kind === "practice"
+		? buildAgent({ ...agentOpts, teaching, agent: agentKind })
+		: agentKind === "mentor"
+			? createMentorAgent(
+					{
+						chatId,
+						chatStore: stores.chatStore,
+						jobStore: stores.jobStore,
+						spawn: (job, input) => void jobRunner.runJob(job.id, input),
+						searchAvailable,
+					},
+					agentOpts,
+				)
+		: agentKind === "practice"
 			? createPracticeAgent(
 					{
 						chatId,
@@ -767,6 +803,8 @@ export async function handleChatInput(
 						// The registry drop's signal (2026-09-20): no live engine
 						// = no research tool in the teacher's registry.
 						searchAvailable,
+						// The session's Apply choice (Shinka): propose_apply.
+						applyEnabled: record.apply === true,
 					},
 					agentOpts,
 				)
@@ -937,13 +975,13 @@ export async function handleChatInput(
 							engine: kickEngine,
 							canStart: () => !isTurnRunning(chatId) && connectionBackgroundAllowed(spec.provider),
 							modelId: kickModelId,
-							kind: freshRecord.kind === "practice" ? "practice" : hasProbeDone(freshRecord.messages) ? "teach" : "probe",
+							kind: compactionKindFor(conversationAgentFor(freshRecord)),
 							includeReasoning: fresh.compaction.includeReasoning,
 							thresholdTokens: effectiveThresholdTokens(
 								fresh.compaction?.thresholdTokens,
 								catalogContextLimits().get(kickModelId),
 							),
-							systemPromptTokens: Math.ceil(composeInstructions(freshRecord.kind === "practice" ? "practice" : "teacher").length / 4),
+							systemPromptTokens: Math.ceil(composeInstructions(promptKindFor(conversationAgentFor(freshRecord))).length / 4),
 						};
 					}, chatId);
 			},

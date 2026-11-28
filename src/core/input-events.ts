@@ -49,6 +49,8 @@ import {
 	pendingProblemDismissalOf,
 } from "./native-messages.ts";
 import { QUESTION_TOOLS, toolQuestionKind } from "./pending.ts";
+import { activeProjectLock, pendingApplyProposal, sessionComplete } from "./apply.ts";
+import { newApplyDecisionMessage, newProjectAbandonedMarker } from "./native-messages.ts";
 import { isPluginQuestionJson, type JsonValue, type PluginQuestionOccurrence } from "./plugin-questions.ts";
 import { preparePluginProblemSubmissionImages, type PluginProblemSubmissionImages } from "./plugin-submissions.ts";
 
@@ -76,7 +78,14 @@ export type ChatInput =
 	 *  explicit go-ahead during the between-problems pause — the Next
 	 *  chip or Enter on an empty composer. Practice sessions only, and
 	 *  only with nothing active (mid-problem input rides the dock). */
-	| { type: "next" };
+	| { type: "next" }
+	/** The learner's choice on a propose_apply card (Shinka, the Apply
+	 *  phase): Start project, or Not yet with optional text. Runs a normal
+	 *  turn — the mentor's first on Start, the teacher's on Not yet. */
+	| { type: "apply-decision"; proposalCallId: string; start: boolean; text?: string };
+
+/** The read-only refusal text (a completed Apply session). */
+export const SESSION_COMPLETE_ERROR = "This session is complete — it can be read but not continued.";
 
 /** A wake-pipeline steer delivery — same turn composition, server-origin.
  *  Wave C (2026-09-26): the idle wake carries EVERY queued marker as its
@@ -175,6 +184,16 @@ export function dismissAppends(record: { messages: LhMessage[] }, input: Dismiss
 		throw new ChatInputError("dismiss input's answer kind does not match the question");
 	}
 	return [newAnswerResult(input.toolCallId, pending.tool, input.answer)];
+}
+
+/** The abandonment's appends (Shinka, the brief card's Abandon button):
+ *  turn-less like a dismissal — the marker completes the session. Pure;
+ *  the target must be the ACTIVE lock of a session not yet complete. */
+export function abandonAppends(record: { messages: LhMessage[] }, lockCallId: string): LhMessage[] {
+	if (sessionComplete(record.messages)) throw new ChatInputError(SESSION_COMPLETE_ERROR);
+	const lock = activeProjectLock(record.messages);
+	if (!lock || lock.toolCallId !== lockCallId) throw new ChatInputError("abandon targets no active project");
+	return [newProjectAbandonedMarker(lockCallId)];
 }
 
 /** A malformed input event (the honest 400 — the orphan-trap discipline). */
@@ -282,6 +301,12 @@ export function parseChatInput(input: unknown): ChatInput {
 		}
 		case "next":
 			return { type: "next" };
+		case "apply-decision": {
+			if (typeof i.proposalCallId !== "string" || !i.proposalCallId) throw new ChatInputError("apply-decision input requires proposalCallId");
+			if (typeof i.start !== "boolean") throw new ChatInputError("apply-decision input requires start (boolean)");
+			if (i.text !== undefined && typeof i.text !== "string") throw new ChatInputError("apply-decision text must be text");
+			return { type: "apply-decision", proposalCallId: i.proposalCallId, start: i.start, ...(typeof i.text === "string" ? { text: i.text } : {}) };
+		}
 		default:
 			throw new ChatInputError(`unknown input type: ${String(i.type)}`);
 	}
@@ -302,6 +327,13 @@ export function inputAppends(
 ): LhMessage[] {
 	assertPluginQuestionInputAllowed(record.messages, input);
 	assertNativeSubmissionTarget(record.messages, input);
+	// THE APPLY GATES (Shinka): a completed session takes no input at all; a
+	// waiting proposal takes only its decision (the dock owns the input).
+	if (sessionComplete(record.messages)) throw new ChatInputError(SESSION_COMPLETE_ERROR);
+	const proposal = pendingApplyProposal(record.messages);
+	if (proposal && (input.type === "text" || input.type === "thinking" || input.type === "next")) {
+		throw new ChatInputError("Choose Start project or Not yet on the Apply proposal first");
+	}
 	switch (input.type) {
 		case "plugin-problem-submission":
 			throw new ChatInputError("Plugin problem submissions require canonical server validation");
@@ -344,6 +376,12 @@ export function inputAppends(
 				throw new ChatInputError("next input requires no active problem");
 			}
 			return [...dismissalConclusion(record), newNextMessage()];
+		}
+		case "apply-decision": {
+			if (!proposal || proposal.toolCallId !== input.proposalCallId) {
+				throw new ChatInputError("apply-decision input targets no pending Apply proposal");
+			}
+			return [newApplyDecisionMessage(input.proposalCallId, input.start, input.text)];
 		}
 	}
 }

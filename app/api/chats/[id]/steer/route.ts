@@ -10,12 +10,14 @@
 // back to a plain text send (the settle race). Stranding safety: the
 // registry copy survives a question termination or abort and rides the
 // chat's next run.
-import { ChatInputError, parseUserSteerInput } from "@/src/core";
+import { ChatInputError, parseUserSteerInput, sessionComplete, SESSION_COMPLETE_ERROR } from "@/src/core";
 import { getChat, prepareAndSteerChat } from "@/src/server";
 
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
 	const { id } = await ctx.params;
-	if (!getChat(id)) return Response.json({ error: "unknown chat" }, { status: 404 });
+	const chat = getChat(id);
+	if (!chat) return Response.json({ error: "unknown chat" }, { status: 404 });
+	if (sessionComplete(chat.messages)) return Response.json({ error: SESSION_COMPLETE_ERROR }, { status: 409 });
 	let input;
 	try {
 		const body = (await request.json()) as { input?: unknown };

@@ -57,6 +57,7 @@
  * be a different object in each).
  */
 
+import { sessionComplete } from "../core/apply.ts";
 import {
 	buildAbortSteer,
 	buildJobFailureSteer,
@@ -581,7 +582,8 @@ async function pump(chatId: string): Promise<void> {
 			// derived from the tail, so any user message un-holds by construction.
 			// An interrupted question-recovery request also waits for explicit
 			// input; a queued job must not restart its replacement turn.
-			if (endsInDismissal(fresh.messages) || endsInQuestionRecovery(fresh.messages) || !automaticFollowUpAllowed(chatId)) {
+			// A completed Apply session (Shinka) is read-only: deliveries park for good.
+			if (endsInDismissal(fresh.messages) || endsInQuestionRecovery(fresh.messages) || sessionComplete(fresh.messages) || !automaticFollowUpAllowed(chatId)) {
 				parked = true;
 				return;
 			}

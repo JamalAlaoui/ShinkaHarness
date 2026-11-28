@@ -12,8 +12,8 @@
  * Thin wrapper over the server barrel (the import law); tests drive
  * createSideChatService directly.
  */
-import { parseSideAskInput, SideChatInputError } from "@/src/core";
-import { sideChats } from "@/src/server";
+import { parseSideAskInput, sessionComplete, SESSION_COMPLETE_ERROR, SideChatInputError } from "@/src/core";
+import { getChat, sideChats } from "@/src/server";
 
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
 	const { id } = await ctx.params;
@@ -24,6 +24,9 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
 
 export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }): Promise<Response> {
 	const { id } = await ctx.params;
+	// A completed Apply session is read-only, side conversations included.
+	const chat = getChat(id);
+	if (chat && sessionComplete(chat.messages)) return Response.json({ error: SESSION_COMPLETE_ERROR }, { status: 409 });
 	let input;
 	try {
 		input = parseSideAskInput(await request.json().catch(() => null));
