@@ -2,7 +2,7 @@ import { Type } from "typebox";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { serverExecute } from "../tool-execute.ts";
 import type { PlanToolResult, PlanTree } from "../../core/contracts.ts";
-import type { ChatStore } from "../../core/ports.ts";
+import type { ChatStore, ChunkStore } from "../../core/ports.ts";
 import { createTree, PlanTreeError } from "../../core/plan-tree.ts";
 import { parseMermaidPlan } from "./mermaid-plan.ts";
 
@@ -19,6 +19,9 @@ export interface PlanToolContext {
 	chatId: string;
 	/** The storage port plan tools persist through. */
 	chatStore: ChatStore;
+	/** The chunk library (Shinka §6): `buildsOn` ids validate against it.
+	 *  Absent = any buildsOn is refused. */
+	chunkStore?: Pick<ChunkStore, "list">;
 }
 
 /**
@@ -57,7 +60,38 @@ const planInitInput = Type.Object({
 			"The only strict rule: ids are permanent lowercase slugs (a-z, 0-9, hyphens/underscores) — checks reference them via nodeId. " +
 			"Titles are free single-line text; `-->` means 'from = prerequisite' (chains fine); no subgraphs, styles, or classes.",
 	}),
+	buildsOn: Type.Optional(
+		Type.Array(
+			Type.Object({
+				node: Type.String({ minLength: 1, description: "A node slug of this map." }),
+				chunks: Type.Array(Type.String({ minLength: 1 }), { minItems: 1, description: "Chunk ids from list_chunks that this node builds on." }),
+			}),
+			{
+				description:
+					"Optional: the learner's earlier chunks (ids from list_chunks) each node builds on — shown to the learner as 'builds on' handles, " +
+					"and contained by the node's own chunk once it is saved. Omit nodes that build on none.",
+			},
+		),
+	),
 });
+
+/** Why a buildsOn declaration is invalid against the parsed map and the
+ *  library, or [] (exported for tests). */
+export function buildsOnProblems(
+	buildsOn: ReadonlyArray<{ node: string; chunks: readonly string[] }>,
+	nodeIds: ReadonlySet<string>,
+	library: ReadonlySet<string>,
+): string[] {
+	const problems: string[] = [];
+	const seen = new Set<string>();
+	for (const { node, chunks } of buildsOn) {
+		if (!nodeIds.has(node)) problems.push(`buildsOn: "${node}" is not a node of this map`);
+		if (seen.has(node)) problems.push(`buildsOn: "${node}" is listed twice — merge its chunks into one entry`);
+		seen.add(node);
+		for (const id of chunks) if (!library.has(id)) problems.push(`buildsOn: "${id}" is not a chunk in the learner's library (list_chunks shows the ids)`);
+	}
+	return problems;
+}
 
 export function planTools(ctx: PlanToolContext): Record<string, AgentTool<any>> {
 	return {
@@ -71,7 +105,7 @@ export function planTools(ctx: PlanToolContext): Record<string, AgentTool<any>> 
 				"`-->` edges meaning 'from must be understood before to' (chains fine). 5–15 nodes: a map, not a syllabus — one reasoning step per node, compress. " +
 				"Every check you fire names the node it assesses via `nodeId`; where the lesson stands derives from those tags.",
 			parameters: planInitInput,
-			execute: serverExecute("plan_init", planInitInput, async ({ mermaid }) => {
+			execute: serverExecute("plan_init", planInitInput, async ({ mermaid, buildsOn }) => {
 				const { chatId, chatStore } = ctx;
 				const record = chatStore.getChat(chatId);
 				if (!record) return { ok: false, error: `Chat not found: ${chatId}` };
@@ -83,10 +117,22 @@ export function planTools(ctx: PlanToolContext): Record<string, AgentTool<any>> 
 					// the map it is rewriting (owner, context diet 2026-10-09).
 					return { ok: false, error: parsed.problems.join("\n") };
 				}
+				// Shinka §6: the earlier chunks each node builds on.
+				const declared = buildsOn ?? [];
+				if (declared.length > 0) {
+					const problems = buildsOnProblems(
+						declared,
+						new Set(parsed.plan.nodes.map((n) => n.id)),
+						new Set((ctx.chunkStore?.list() ?? []).map((c) => c.id)),
+					);
+					if (problems.length > 0) return { ok: false, error: problems.join("\n") };
+				}
+				const byNode = new Map(declared.map((d) => [d.node, [...new Set(d.chunks)]]));
+				const nodes = parsed.plan.nodes.map((n) => (byNode.has(n.id) ? { ...n, buildsOn: byNode.get(n.id)! } : n));
 				try {
 					// createTree validates the structure (duplicate ids, missing
 					// edge endpoints, self-loops, cycles → PlanTreeError).
-					const next = createTree(parsed.plan.nodes, parsed.plan.edges);
+					const next = createTree(nodes, parsed.plan.edges);
 					chatStore.saveTree(chatId, next);
 					// Context diet: content = the validated nodeIds + the reminder (the
 				// ids just became binding for every quiz/explain call); details =
@@ -96,6 +142,7 @@ export function planTools(ctx: PlanToolContext): Record<string, AgentTool<any>> 
 						text: JSON.stringify({
 							ok: true,
 							nodeIds: next.nodes.map((n) => n.id),
+							...(byNode.size > 0 ? { buildsOn: Object.fromEntries(byNode) } : {}),
 							reminder: PLAN_NODE_IDS_REMINDER,
 						}),
 						details: { ok: true, tree: next },

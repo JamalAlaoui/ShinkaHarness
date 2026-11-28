@@ -25,6 +25,8 @@ import { findTool } from "./tools/find.ts";
 import { grepTool } from "./tools/grep.ts";
 import { createShowImageTool } from "./tools/show-image.ts";
 import { proposeApplyTool } from "./tools/apply.ts";
+import { createChunkGate, listChunksTool, teacherChunkTools } from "./tools/chunks.ts";
+import type { ChunkStore } from "../core/ports.ts";
 import { healToolRecord } from "./tools/heal.ts";
 import type { GraphStore } from "../core/ports.ts";
 
@@ -276,6 +278,9 @@ export interface ProberToolContext extends ProbeDoneContext {
 	 *  master switch AND the agent.graphTools toggle (settings-resolution).
 	 *  Absent = the gate is closed, no map tools (tests drive this seam). */
 	graphStore?: GraphStore;
+	/** The learner's chunk library (Shinka §6): present = list_chunks. Always
+	 *  on in the app (chunks have no setting); absent in tests. */
+	chunkStore?: ChunkStore;
 }
 
 /** The prober's tool set: probe quiz (no nodeId) + ask + the learner-fs
@@ -339,6 +344,8 @@ export function createProberTools(
 				...(ctx.graphStore
 					? proberGraphTools({ chatStore: ctx.chatStore, graphStore: ctx.graphStore })
 					: {}),
+				// The chunk library (Shinka §6): always on — not behind the graph gate.
+				...(ctx.chunkStore ? { list_chunks: listChunksTool({ chatStore: ctx.chatStore, chunkStore: ctx.chunkStore, graphStore: ctx.graphStore }) } : {}),
 				...done,
 			},
 				withoutMechanics(enabled),
@@ -402,6 +409,11 @@ export interface TeacherToolContext extends PlanToolContext {
 	searchAvailable?: () => boolean;
 	/** The session's Apply choice (Shinka): registers propose_apply. */
 	applyEnabled?: boolean;
+	/** The learner's chunk library (Shinka §6): present = request_chunk,
+	 *  accept_chunk, list_chunks. Always on in the app; absent in tests. */
+	chunkStore?: ChunkStore;
+	/** For list_chunks' proposition names. */
+	graphStore?: GraphStore;
 }
 
 /**
@@ -445,6 +457,10 @@ export function createTeacherTools(
 	// two differently-typed literals collapses into an unusable union type.
 	const quizzing: Record<string, AgentTool<any>> =
 		mechanics === "free" ? { explain: teachExplainToolFor(ctx) } : { quiz: teachQuizToolFor(ctx) };
+	// Chunks (Shinka §6): ONE turn gate shared by the chunk tools and
+	// propose_apply (an accept earlier in the turn opens the Apply proposal).
+	const chunkCtx = ctx.chunkStore ? { chatId: ctx.chatId, chatStore: ctx.chatStore, chunkStore: ctx.chunkStore, graphStore: ctx.graphStore } : null;
+	const chunkGate = chunkCtx ? createChunkGate(chunkCtx) : undefined;
 	// healToolRecord — same standard as the prober's registry (above).
 	return healToolRecord(
 		filterEnabledTools(
@@ -465,7 +481,9 @@ export function createTeacherTools(
 			...planTools(ctx),
 			...jobTools({ chatId: ctx.chatId, jobStore: ctx.jobStore, spawn: ctx.spawn, searchAvailable: ctx.searchAvailable }),
 			// The Apply proposal (Shinka): only when the session chose Apply.
-			...(ctx.applyEnabled ? { propose_apply: proposeApplyTool(ctx) } : {}),
+			...(ctx.applyEnabled ? { propose_apply: proposeApplyTool(ctx, chunkGate) } : {}),
+			// Chunks (Shinka §6): always on.
+			...(chunkCtx ? teacherChunkTools(chunkCtx, chunkGate) : {}),
 		},
 		withoutMechanics(enabled),
 		),

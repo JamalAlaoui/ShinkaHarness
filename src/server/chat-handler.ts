@@ -790,6 +790,9 @@ export async function handleChatInput(
 							searchAvailable,
 						},
 						...(graphToolsEnabled(effective) ? { graph: { chatStore: stores.chatStore, graphStore: stores.graphStore } } : {}),
+						// The chunk library (Shinka §6): always on.
+						// Proposition names ride the graph-tools gate (map content).
+						chunks: { chatStore: stores.chatStore, chunkStore: stores.chunkStore, ...(graphToolsEnabled(effective) ? { graphStore: stores.graphStore } : {}) },
 					},
 					agentOpts,
 				)
@@ -805,6 +808,10 @@ export async function handleChatInput(
 						searchAvailable,
 						// The session's Apply choice (Shinka): propose_apply.
 						applyEnabled: record.apply === true,
+						// Chunks (Shinka §6): always on.
+						chunkStore: stores.chunkStore,
+						// list_chunks' proposition names ride the graph-tools gate.
+						...(graphToolsEnabled(effective) ? { graphStore: stores.graphStore } : {}),
 					},
 					agentOpts,
 				)
@@ -823,6 +830,8 @@ export async function handleChatInput(
 						// knowledge graph through tools when the gate opens —
 						// graph master switch AND the agent.graphTools toggle.
 						...(graphToolsEnabled(effective) ? { graphStore: stores.graphStore } : {}),
+						// The chunk library (Shinka §6): always on.
+						chunkStore: stores.chunkStore,
 					},
 					agentOpts,
 				);

@@ -28,6 +28,7 @@ import { activeProblemOf } from "../../core/native-messages.ts";
 import type { LhMessage } from "../../core/native-messages.ts";
 import { concludeResult, invalidInputResult, problemResult } from "../tool-execute.ts";
 import { healEncodedArguments, healToolRecord } from "./heal.ts";
+import { listChunksTool, type ChunkToolContext } from "./chunks.ts";
 
 
 /** The record-reading context the gates need (the plan-tools idiom). */
@@ -45,6 +46,9 @@ export interface PracticeToolContext {
 	 *  Each absent context (tests) = absent from the registry. */
 	graph?: GraphToolContext;
 	jobs?: JobToolContext;
+	/** The learner's chunk library (Shinka §6): list_chunks, always on (not
+	 *  behind the graph gate). Absent (tests) = absent. */
+	chunks?: Pick<ChunkToolContext, "chatStore" | "chunkStore" | "graphStore">;
 }
 
 /** TURN-SCOPED GATE STATE (the BKT incident, 2026-10-05): the gates used
@@ -215,5 +219,6 @@ export function practiceTools(ctx: PracticeToolContext, gate: PracticeGate = cre
 		...(jobs?.research ? { research: jobs.research } : {}),
 		...(jobs ? { pdf: jobs.pdf! } : {}),
 		...(ctx.graph ? proberGraphTools(ctx.graph) : {}),
+		...(ctx.chunks ? { list_chunks: listChunksTool(ctx.chunks) } : {}),
 	});
 }

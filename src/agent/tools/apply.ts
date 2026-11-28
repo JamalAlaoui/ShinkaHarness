@@ -32,6 +32,7 @@ import {
 import { activeProjectLock, applyStarted, pendingApplyProposal, sessionComplete } from "../../core/apply.ts";
 import { hasUnresolvedQuestion, type LhMessage } from "../../core/native-messages.ts";
 import { phaseAt3Lh } from "../../core/phases.ts";
+import { pendingChunkRequest, unacceptedAttempt } from "../../core/chunks.ts";
 import { invalidInputResult } from "../tool-execute.ts";
 import { healEncodedArguments } from "./heal.ts";
 
@@ -49,15 +50,22 @@ function messagesOf(ctx: ApplyToolContext): LhMessage[] {
 
 /** Why the teacher may not propose now, or null when it may. Pure over the
  *  record (exported for tests). */
-export function proposeApplyRefusal(messages: readonly LhMessage[]): string | null {
+export function proposeApplyRefusal(
+	messages: readonly LhMessage[],
+	/** Is a chunk open? The teacher's turn gate knows better than the frozen
+	 *  record (an accept earlier in this turn); default: the record. */
+	chunkOpen: boolean = pendingChunkRequest(messages) !== null || unacceptedAttempt(messages) !== null,
+): string | null {
 	if (applyStarted(messages)) return "the Apply phase has already started — the mentor runs it now";
 	if (pendingApplyProposal(messages)) return "a proposal is already waiting for the learner's choice";
 	if (hasUnresolvedQuestion(messages as LhMessage[])) return "a question is still open — let the learner answer it before proposing";
+	// Shinka §6: compress first, then Apply.
+	if (chunkOpen) return "a chunk is still open — judge the learner's sentence (accept_chunk) before proposing";
 	if (phaseAt3Lh(messages as LhMessage[]) !== "teach") return "teaching has not started — propose only once the goal has been taught and checked";
 	return null;
 }
 
-export function proposeApplyTool(ctx: ApplyToolContext): AgentTool<typeof proposeApplyInputSchema> {
+export function proposeApplyTool(ctx: ApplyToolContext, chunkGate?: { open: boolean; attempt: unknown }): AgentTool<typeof proposeApplyInputSchema> {
 	let proposedThisTurn = false;
 	return {
 		name: PROPOSE_APPLY_TOOL,
@@ -71,7 +79,7 @@ export function proposeApplyTool(ctx: ApplyToolContext): AgentTool<typeof propos
 		executionMode: "sequential",
 		prepareArguments: (args: unknown) => healEncodedArguments(args, proposeApplyInputSchema) as never,
 		execute: async () => {
-			const refusal = proposedThisTurn ? "a proposal was already made this turn" : proposeApplyRefusal(messagesOf(ctx));
+			const refusal = proposedThisTurn ? "a proposal was already made this turn" : proposeApplyRefusal(messagesOf(ctx), ...(chunkGate ? [chunkGate.open || chunkGate.attempt !== null] : []));
 			if (refusal) return invalidInputResult(PROPOSE_APPLY_TOOL, [refusal]);
 			proposedThisTurn = true;
 			return { content: [{ type: "text", text: APPLY_PROPOSED_ACK_TEXT }], details: { ok: true }, terminate: true };

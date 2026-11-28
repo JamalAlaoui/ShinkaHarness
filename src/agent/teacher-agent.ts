@@ -24,6 +24,7 @@ import { createShowImageTool } from "./tools/show-image.ts";
 import { filterEnabledTools } from "../core/pending.ts";
 import { activeProjectLock } from "../core/apply.ts";
 import { PROJECT_LOCK_TOOL, PROJECT_VERDICT_TOOL, PROPOSE_APPLY_TOOL } from "../core/contracts/apply.ts";
+import { ACCEPT_CHUNK_TOOL, LIST_CHUNKS_TOOL, REQUEST_CHUNK_TOOL } from "../core/contracts/chunks.ts";
 import type { ChatStore } from "../core/ports.ts";
 import { pluginProblemTools, isPluginProblemPoseAcknowledgment, type NativePluginProblemContribution } from "./plugin-problem-tools.ts";
 import { healToolRecord, withArgumentHeal } from "./tools/heal.ts";
@@ -72,6 +73,7 @@ export const CONVERSATION_TOOL_NAMES = Object.freeze([
 	...QUESTION_TOOLS, ...TOGGLEABLE_TOOLS, "probe_done", "read", "ls", "find", "grep",
 	"plan_init", "list_sessions", "list_propositions", "problem", "conclude", sendToUserTool.name,
 	PROPOSE_APPLY_TOOL, PROJECT_LOCK_TOOL, PROJECT_VERDICT_TOOL,
+	REQUEST_CHUNK_TOOL, ACCEPT_CHUNK_TOOL, LIST_CHUNKS_TOOL,
 ] as const);
 
 // P2 (2026-09-19): segment discovery + override resolution live in ONE
@@ -201,7 +203,7 @@ function makeQuestionStopper(kind: AgentKind) {
 				.filter((c) => c.type === "toolCall" && c.name !== undefined && (
 					(QUESTION_TOOLS as readonly string[]).includes(c.name) ||
 					(kind === "practice" && c.name === PRACTICE_PROBLEM_TOOL) ||
-					(kind === "teacher" && c.name === PROPOSE_APPLY_TOOL)
+					(kind === "teacher" && (c.name === PROPOSE_APPLY_TOOL || c.name === REQUEST_CHUNK_TOOL))
 				))
 				.map((c) => c.id!),
 		);
