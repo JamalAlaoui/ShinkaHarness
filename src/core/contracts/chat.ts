@@ -377,5 +377,8 @@ export interface ArtifactPartProps {
 		applyDecision?: unknown;
 		/** project_lock cards (Shinka): "active" | "superseded" | "closed". */
 		lockState?: unknown;
+		/** request_chunk / accept_chunk cards (Shinka §6): the learner's
+		 *  ChunkAttemptDetails answering the request / saved by the accept. */
+		chunkAttempt?: unknown;
 	};
 }

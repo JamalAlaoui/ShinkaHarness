@@ -74,6 +74,13 @@ export function acceptedAttempts(messages: readonly LhMessage[]): ChunkAttempt[]
 	return out;
 }
 
+/** The attempt a given accept_chunk call accepted (its card's sentence). */
+export function attemptAcceptedBy(messages: readonly LhMessage[], acceptCallId: string): ChunkAttempt | null {
+	const at = callIndex(messages, acceptCallId);
+	if (at < 0) return null;
+	return chunkAttempts(messages).filter((a) => a.index < at).at(-1) ?? null;
+}
+
 /** The attempt the teacher has not judged into the library yet: the attempt
  *  answering the NEWEST clean request, when no clean accept_chunk follows it.
  *  Null once accepted, or when a newer request superseded it (a rejection). */

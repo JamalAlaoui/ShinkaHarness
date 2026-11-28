@@ -36,6 +36,8 @@ import { readPluginProblemSnapshot, readPluginProblemSubmission, pluginProblemBy
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import { applyDecisionLine, lockActiveAt, PROJECT_ABANDONED_LINE, projectLockMarkdownBody, projectVerdictMarkdownBody } from "./apply.ts";
 import { PROJECT_LOCK_TOOL, PROJECT_VERDICT_TOOL, PROPOSE_APPLY_TOOL } from "./contracts/apply.ts";
+import { ACCEPT_CHUNK_TOOL, REQUEST_CHUNK_TOOL } from "./contracts/chunks.ts";
+import { attemptAcceptedBy, chunkAttemptLine, chunkRequestLine, chunkSavedLine } from "./chunks.ts";
 
 /** The practice join context (owner-approved, 2026-10-06 export round):
  *  practice tool RESULTS are acks — the statement, outcome, and verdict
@@ -166,6 +168,14 @@ function toolResultBody(result: ToolResultMessage, ctx?: MarkdownContext): { hea
 		const hidden = lockActiveAt(ctx.messages, result.toolCallId)?.input.hiddenChecks;
 		return { heading: "Project passed", body: projectVerdictMarkdownBody(ctx.calls.get(result.toolCallId)?.args, hidden) };
 	}
+	// Chunks (Shinka §6): the request and the saved sentence as lines.
+	if (result.toolName === REQUEST_CHUNK_TOOL) {
+		const title = (result.details as { nodeTitle?: unknown } | null)?.nodeTitle;
+		return { heading: "Chunk requested", body: [chunkRequestLine(typeof title === "string" ? title : "")] };
+	}
+	if (ctx !== undefined && result.toolName === ACCEPT_CHUNK_TOOL) {
+		return { heading: "Chunk saved", body: [chunkSavedLine(attemptAcceptedBy(ctx.messages, result.toolCallId)?.details.sentence ?? "")] };
+	}
 	if (result.toolName === PROPOSE_APPLY_TOOL) {
 		return { heading: "Apply proposed", body: ["The teacher proposed the Apply project."] };
 	}
@@ -205,6 +215,8 @@ export function messageMarkdown(
 
 	if (message.role === "custom" && message.customType === "apply-decision") {
 		parts.push(`### Apply${anchor}\n\n${applyDecisionLine(message.details)}`);
+	} else if (message.role === "custom" && message.customType === "chunk-attempt") {
+		parts.push(`### Learner (chunk)${anchor}\n\n${chunkAttemptLine(message.details)}`);
 	} else if (message.role === "custom" && message.customType === "project-abandoned") {
 		parts.push(`### Project not completed${anchor}\n\n${PROJECT_ABANDONED_LINE}`);
 	} else if (message.role === "custom" && message.customType === "plugin-problem-submission") {

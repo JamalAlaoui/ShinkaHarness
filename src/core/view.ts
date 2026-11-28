@@ -42,6 +42,8 @@ import { QUESTION_TOOLS } from "./pending.ts";
 import type { SubagentArtifactData, SubagentResultMeta } from "./contracts/jobs.ts";
 import type { PlanBlockData } from "./contracts/chat.ts";
 import { activeProjectLock, applyDecisionFor, lockActiveAt, sessionComplete } from "./apply.ts";
+import { attemptAcceptedBy, attemptFor } from "./chunks.ts";
+import { ACCEPT_CHUNK_TOOL, REQUEST_CHUNK_TOOL } from "./contracts/chunks.ts";
 import { PROJECT_LOCK_TOOL, PROJECT_VERDICT_TOOL, PROPOSE_APPLY_TOOL } from "./contracts/apply.ts";
 
 /** One projected transcript part consumed by host renderers and phase/input
@@ -300,6 +302,10 @@ export function projectView(messages: readonly LhMessage[], live?: LiveTurnState
 						part.lockState = sessionComplete(messages) ? "closed" : activeProjectLock(messages)?.toolCallId === block.id ? "active" : "superseded";
 					}
 					if (block.name === PROJECT_VERDICT_TOOL) part.reveal = lockActiveAt(messages, block.id)?.input.hiddenChecks;
+					// The chunk joins (Shinka §6): the learner's sentence answering a
+					// request, and the sentence an accept saved.
+					if (block.name === REQUEST_CHUNK_TOOL) part.chunkAttempt = attemptFor(messages, block.id)?.details ?? null;
+					if (block.name === ACCEPT_CHUNK_TOOL) part.chunkAttempt = attemptAcceptedBy(messages, block.id)?.details ?? null;
 					rest.push(part);
 				}
 			}
@@ -517,6 +523,15 @@ function projectMarker(marker: LhMarkerMessage, out: LhViewMessage[]): void {
 				id: marker.id,
 				role: "user",
 				parts: [{ type: "data-apply-decision", id: `ad_${marker.id}`, data: marker.details }],
+			});
+			return;
+		}
+		case "chunk-attempt": {
+			// The learner's one-sentence chunk (Shinka §6): a quiet user-side line.
+			out.push({
+				id: marker.id,
+				role: "user",
+				parts: [{ type: "data-chunk-attempt", id: `ca_${marker.id}`, data: marker.details }],
 			});
 			return;
 		}

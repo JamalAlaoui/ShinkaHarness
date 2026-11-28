@@ -27,6 +27,7 @@
  * quiet fallback, never a crash.
  */
 
+import { requestChunkInputSchema, type RequestChunkInput } from "./contracts/chunks.ts";
 import { projectLockInputSchema, projectVerdictInputSchema, proposeApplyInputSchema, type ProjectLockInput, type ProjectVerdictInput, type ProposeApplyInput } from "./contracts/apply.ts";
 import { Value } from "typebox/value";
 import type { TSchema } from "typebox";
@@ -147,4 +148,7 @@ export function parseProjectLockInput(input: unknown): ProjectLockInput | undefi
 }
 export function parseProjectVerdictInput(input: unknown): ProjectVerdictInput | undefined {
 	return boundaryParse<ProjectVerdictInput>(projectVerdictInputSchema, input);
+}
+export function parseRequestChunkInput(input: unknown): RequestChunkInput | undefined {
+	return boundaryParse<RequestChunkInput>(requestChunkInputSchema, input);
 }

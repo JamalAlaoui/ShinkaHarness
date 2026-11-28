@@ -109,13 +109,15 @@ export function requestChunkTool(ctx: ChunkToolContext, gate: ChunkGate): AgentT
 		executionMode: "sequential",
 		prepareArguments: (args: unknown) => healEncodedArguments(args, requestChunkInputSchema) as never,
 		execute: async (_id, { nodeId }) => {
-			const refusal = requestChunkRefusal(recordOf(ctx), gate, nodeId);
+			const record = recordOf(ctx);
+			const refusal = requestChunkRefusal(record, gate, nodeId);
 			if (refusal) return invalidInputResult(REQUEST_CHUNK_TOOL, [refusal]);
 			gate.requestedThisTurn = true;
 			gate.open = true;
 			// A re-request supersedes an unaccepted sentence (the rejection path).
 			gate.attempt = null;
-			return { content: [{ type: "text", text: CHUNK_REQUEST_ACK_TEXT }], details: { ok: true }, terminate: true };
+			const nodeTitle = record.tree?.nodes.find((n) => n.id === nodeId)?.title ?? nodeId;
+			return { content: [{ type: "text", text: CHUNK_REQUEST_ACK_TEXT }], details: { ok: true, nodeId, nodeTitle }, terminate: true };
 		},
 	};
 }

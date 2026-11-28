@@ -23,6 +23,8 @@
 
 import { applyDecisionLine, lockActiveAt, PROJECT_ABANDONED_LINE, projectLockMarkdownBody, projectVerdictMarkdownBody } from "./apply.ts";
 import { PROJECT_LOCK_TOOL, PROJECT_VERDICT_TOOL } from "./contracts/apply.ts";
+import { ACCEPT_CHUNK_TOOL, REQUEST_CHUNK_TOOL } from "./contracts/chunks.ts";
+import { attemptAcceptedBy, chunkAttemptLine, chunkRequestLine, chunkSavedLine } from "./chunks.ts";
 import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai";
 import type { ChatRecord, SideChatAnchor, SideChatMessage, SideChatThread } from "./contracts/chat.ts";
 import type { LhMarkerMessage, LhMessage } from "./native-messages.ts";
@@ -557,6 +559,11 @@ export function sideChatLessonDocument(messages: readonly LhMessage[]): string {
 				if (body) blocks.push(`### Project locked\n\n${body.join("\n\n")}`);
 			} else if (result.toolName === PROJECT_VERDICT_TOOL) {
 				blocks.push(`### Project passed\n\n${projectVerdictMarkdownBody(calls.get(result.toolCallId)?.args, lockActiveAt(messages, result.toolCallId)?.input.hiddenChecks).join("\n\n")}`);
+			} else if (result.toolName === REQUEST_CHUNK_TOOL) {
+				const title = (result.details as { nodeTitle?: unknown } | null)?.nodeTitle;
+				blocks.push(`### Chunk requested\n\n${chunkRequestLine(typeof title === "string" ? title : "")}`);
+			} else if (result.toolName === ACCEPT_CHUNK_TOOL) {
+				blocks.push(`### Chunk saved\n\n${chunkSavedLine(attemptAcceptedBy(messages, result.toolCallId)?.details.sentence ?? "")}`);
 			} else if (result.toolName === PRACTICE_CONCLUDE_TOOL) {
 				// Concluded: the shared engine reveals the committed solution.
 				const md = messageMarkdown(m, m.id, false, { messages, calls, failedOutputCalls: failedOutputs });
@@ -569,6 +576,8 @@ export function sideChatLessonDocument(messages: readonly LhMessage[]): string {
 				if (submission?.thinking.trim()) blocks.push(`### Learner (thinking on the problem)\n\n${submission.thinking.trim()}`);
 			} else if (marker.customType === "apply-decision") {
 				blocks.push(`### Apply\n\n${applyDecisionLine(marker.details)}`);
+			} else if (marker.customType === "chunk-attempt") {
+				blocks.push(`### Learner (chunk)\n\n${chunkAttemptLine(marker.details)}`);
 			} else if (marker.customType === "project-abandoned") {
 				blocks.push(`### Project not completed\n\n${PROJECT_ABANDONED_LINE}`);
 			} else if (marker.customType === "practice-thinking") {
