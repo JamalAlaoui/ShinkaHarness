@@ -13,7 +13,7 @@
 import assert from "node:assert";
 import test from "node:test";
 import type { LhViewMessage } from "../src/core/view.ts";
-import { phaseAt3, phaseTimeline, type Phase3 } from "../src/core/phases.ts";
+import { phaseAt3, phaseTimeline, type SessionPhase } from "../src/core/phases.ts";
 
 /** Text-only user message. */
 function user(text: string): LhViewMessage {
@@ -129,7 +129,7 @@ test("phaseTimeline: folds messages into phase spans for the dividers", () => {
 		assistantQuiz({ question: "q", nodeId: "n1", correctAnswer: "a" }),
 		assistantQuiz({ question: "q2", nodeId: "n2", correctAnswer: "a" }),
 	]);
-	assert.deepEqual(timeline satisfies Phase3[], ["probe", "probe", "plan", "plan", "plan", "plan", "teach", "teach"]);
+	assert.deepEqual(timeline satisfies SessionPhase[], ["probe", "probe", "plan", "plan", "plan", "plan", "teach", "teach"]);
 	assert.equal(timeline.length, 8);
 });
 

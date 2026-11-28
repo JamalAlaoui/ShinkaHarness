@@ -1,7 +1,7 @@
 /** Whole-session view data for contextual actions. Browser-safe, with no UI/store ownership. */
 import type { LhMessage } from "./native-messages.ts";
 import type { LhViewMessage } from "./view.ts";
-import type { Phase3 } from "./phases.ts";
+import type { SessionPhase } from "./phases.ts";
 import type { PluginActionContext } from "./plugins.ts";
 import type { PluginSubmissionTarget, PluginSubmissionOccurrence } from "./plugin-submissions.ts";
 import type { PluginQuestionInput } from "./plugin-questions.ts";
@@ -44,7 +44,7 @@ export interface PluginSessionViewContext {
   readonly reconciliation: "ready" | "syncing" | "failed";
   readonly busy: boolean;
   readonly compacting: boolean;
-  readonly phase: Phase3 | "practice";
+  readonly phase: SessionPhase | "practice";
   readonly contextTokens: number | null;
   readonly queuedSteers: readonly { readonly id: string; readonly text: string }[];
   readonly composer: { readonly text: string };

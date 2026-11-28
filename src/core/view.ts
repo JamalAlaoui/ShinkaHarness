@@ -498,6 +498,26 @@ function projectMarker(marker: LhMarkerMessage, out: LhViewMessage[]): void {
 			// UI-only (the ask-style dismissal): the synthesized conclude
 			// pair — which rides the NEXT input — carries the record's face.
 			return;
+		case "apply-decision": {
+			// The learner's choice on a propose_apply card (Shinka). Start is
+			// the teach → apply seam (the Apply divider renders here); Not yet
+			// shows the learner's optional text as a quiet user-side line.
+			out.push({
+				id: marker.id,
+				role: "user",
+				parts: [{ type: "data-apply-decision", id: `ad_${marker.id}`, data: marker.details }],
+			});
+			return;
+		}
+		case "project-abandoned": {
+			// The learner abandoned the project: the "Not completed" card.
+			out.push({
+				id: marker.id,
+				role: "user",
+				parts: [{ type: "data-project-abandoned", id: `pa_${marker.id}`, data: marker.details }],
+			});
+			return;
+		}
 		case "compaction": {
 			// THE MOMENT DIVIDER (owner round 14): minimal centered small
 			// text at the compaction moment — where the user currently is

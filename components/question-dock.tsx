@@ -39,7 +39,7 @@ import {
 	type QuestionMode,
 	type QuizToolInput,
 	type SelectMode,
-	type Phase3,
+	type SessionPhase,
 } from "@/src/core";
 import type { PrepareBuiltinSubmission } from "./plugin-submission-adapters";
 import { CONFIDENCE_COLORS, confidenceRailStyle } from "@/components/confidence-rail";
@@ -205,7 +205,7 @@ export interface QuestionDockProps {
 	active?: boolean;
 	/** Session phase at the question — scales the thinking field: probing
 	 *  stays quick (one row), teaching invites dumping (three rows). */
-	phase?: Phase3;
+	phase?: SessionPhase;
 	/** Dictation claim (owner 2026-10-03): false while a teach-phase check
 	 *  sits UNREVEALED — the reading-thinking field owns dictated speech
 	 *  during the reading; the dock reclaims on reveal. Default true (probe

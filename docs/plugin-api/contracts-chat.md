@@ -158,6 +158,7 @@ export interface ChatRecord {
     messages: LhMessage[];
     imageSnapshots?: Record<string, ImageSnapshot>;
     kind?: ChatKind;
+    apply?: boolean;
     tree?: PlanTree;
     turns?: TurnUsage[];
     extractions?: ExtractionRunUsage[];
@@ -178,6 +179,7 @@ export interface ChatRecord {
 - [messages](#chatrecord-messages)
 - [imageSnapshots](#chatrecord-imagesnapshots)
 - [kind](#chatrecord-kind)
+- [apply](#chatrecord-apply)
 - [tree](#chatrecord-tree)
 - [turns](#chatrecord-turns)
 - [extractions](#chatrecord-extractions)
@@ -229,6 +231,15 @@ The session's kind; an absent field reads as teach.
 
 ```ts
 kind?: ChatKind;
+```
+
+### ChatRecord apply
+
+Teaching sessions only: the Apply phase is enabled (chosen at creation).
+Absent reads as OFF, so sessions created before Apply behave as before.
+
+```ts
+apply?: boolean;
 ```
 
 ### ChatRecord tree
@@ -363,14 +374,14 @@ export interface ChatSummary {
     updatedAt: string;
     kind: ChatKind;
     messageCount: number;
-    phase: Phase3;
+    phase: SessionPhase;
     pendingQuestion: boolean;
     pendingProblem: boolean;
     settings?: ChatSettings;
 }
 ```
 
-**Related types:** [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [Phase3](phases.md#phase3).
+**Related types:** [ChatKind](contracts-chat.md#chatkind), [ChatSettings](contracts-chat.md#chatsettings), [SessionPhase](phases.md#sessionphase).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -429,7 +440,7 @@ Transcript-derived phase: probe ends at successful probe_done completion;
 plan ends at the first node-tagged teaching question call, not its answer.
 
 ```ts
-phase: Phase3;
+phase: SessionPhase;
 ```
 
 ### ChatSummary pendingQuestion

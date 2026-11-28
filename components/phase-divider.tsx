@@ -1,4 +1,4 @@
-import type { Phase3 } from "@/src/core";
+import type { SessionPhase } from "@/src/core";
 
 /**
  * The in-session phase presentation (owner, minimal-color round —
@@ -25,10 +25,11 @@ import type { Phase3 } from "@/src/core";
  */
 
 /** Header-chip labels: the phases as the learner thinks of them. */
-const CHIP_LABEL: Record<Phase3, string> = {
+const CHIP_LABEL: Record<SessionPhase, string> = {
 	probe: "Probing",
 	plan: "Planning",
 	teach: "Teaching",
+	apply: "Apply",
 };
 
 /** The header label: the phase as a quiet flat tag (owner,
@@ -38,7 +39,7 @@ const CHIP_LABEL: Record<Phase3, string> = {
  *  tooltip, not selectable, not interactive in any way — no pointer events
  *  at all, so it is part of the drag surface instead of a carved-out
  *  target. */
-export function PhaseChip({ phase }: { phase: Phase3 }) {
+export function PhaseChip({ phase }: { phase: SessionPhase }) {
 	return (
 		<span
 			data-testid="phase-chip"
@@ -59,7 +60,7 @@ export function PhaseChip({ phase }: { phase: Phase3 }) {
  * Null for probe (defensive — the fold never emits a probe transition
  * after the start).
  */
-export function PhaseDivider({ phase, nodeCount }: { phase: Phase3; nodeCount?: number }) {
+export function PhaseDivider({ phase, nodeCount }: { phase: SessionPhase; nodeCount?: number }) {
 	if (phase === "probe") return null;
 	const label =
 		phase === "plan" && nodeCount

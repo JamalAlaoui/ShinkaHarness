@@ -171,7 +171,7 @@ export interface PluginSessionViewContext {
     readonly reconciliation: "ready" | "syncing" | "failed";
     readonly busy: boolean;
     readonly compacting: boolean;
-    readonly phase: Phase3 | "practice";
+    readonly phase: SessionPhase | "practice";
     readonly contextTokens: number | null;
     readonly queuedSteers: readonly {
         readonly id: string;
@@ -184,7 +184,7 @@ export interface PluginSessionViewContext {
 }
 ```
 
-**Related types:** [Immutable](plugin-view-context.md#immutable), [LhMessage](native-messages.md#lhmessage), [LhViewMessage](view.md#lhviewmessage), [Phase3](phases.md#phase3), [PluginSessionViewInput](plugin-view-context.md#pluginsessionviewinput).
+**Related types:** [Immutable](plugin-view-context.md#immutable), [LhMessage](native-messages.md#lhmessage), [LhViewMessage](view.md#lhviewmessage), [PluginSessionViewInput](plugin-view-context.md#pluginsessionviewinput), [SessionPhase](phases.md#sessionphase).
 
 **Member index** (including nested object members; inherited members are defined in the linked base types):
 
@@ -265,7 +265,7 @@ readonly compacting: boolean;
 ### PluginSessionViewContext phase
 
 ```ts
-readonly phase: Phase3 | "practice";
+readonly phase: SessionPhase | "practice";
 ```
 
 ### PluginSessionViewContext contextTokens

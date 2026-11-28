@@ -223,7 +223,7 @@ These are reachable through public data, event, inheritance or helper-type relat
 - [ServerEventType](events.md#servereventtype) — `events`
 - [LhMarkerMessage](native-messages.md#lhmarkermessage) — `native-messages`
 - [LhMessage](native-messages.md#lhmessage) — `native-messages`
-- [Phase3](phases.md#phase3) — `phases`
+- [SessionPhase](phases.md#sessionphase) — `phases`
 - [Immutable](plugin-submissions.md#immutable) — `plugin-submissions`
 - [ImmutableJson](plugin-submissions.md#immutablejson) — `plugin-submissions`
 - [ImmutableJsonArray](plugin-submissions.md#immutablejsonarray) — `plugin-submissions`
@@ -256,4 +256,4 @@ These are reachable through public data, event, inheritance or helper-type relat
 
 Standard JavaScript/DOM types (`Promise`, `AbortSignal`, `File`, `HTMLElement`, and utility types) use their standard contracts. Pi model/messages/tools and TypeBox schemas use the exact peer versions declared by the bundled SDK's `package.json`. Supply those peers when typechecking; they are development types, not permission to import private LearnHarness runtime modules.
 
-Coverage: **140 public types**, **57 supporting declarations**, **894 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.
+Coverage: **140 public types**, **57 supporting declarations**, **895 declared member signatures/variants**. Generation contains no build timestamps or absolute source paths.

@@ -5,6 +5,8 @@
  * - probe: until probe_done has a successful tool result.
  * - plan: after probe completion, until a node-tagged teaching question call.
  * - teach: from that first call onward, without waiting for its answer.
+ * - apply (Shinka, docs/shinka-vision.md §4): from the learner's Start on a
+ *   propose_apply card (an apply-decision marker with start:true) onward.
  *
  * Native quiz/explain calls and supported plugin teaching-question annotations
  * supply the teaching boundary. Native-record summaries and projected-view
@@ -15,8 +17,8 @@
 import { posedPluginQuestionOfPart } from "./tool-parts.ts";
 import { readPluginQuestionMessageAnnotation } from "./plugin-questions.ts";
 
-/** The three phases of a session, as the picker / header / dividers see them. */
-export type Phase3 = "probe" | "plan" | "teach";
+/** The phases of a teaching session, as the header / dividers see them. */
+export type SessionPhase = "probe" | "plan" | "teach" | "apply";
 
 /**
  * Minimal structural slice of a UI message for the phase scan: parts with
@@ -47,8 +49,8 @@ function isTeachQuestionPart(part: PhaseMessage["parts"][number]): boolean {
 }
 
 /** The phase at `upToIndex` (inclusive; default: the last message). */
-export function phaseAt3(messages: readonly PhaseMessage[], upToIndex?: number): Phase3 {
-	let phase: Phase3 = "probe";
+export function phaseAt3(messages: readonly PhaseMessage[], upToIndex?: number): SessionPhase {
+	let phase: SessionPhase = "probe";
 	const last = Math.min(upToIndex ?? messages.length - 1, messages.length - 1);
 	for (let i = 0; i <= last; i++) {
 		phase = advance(phase, messages[i]?.parts);
@@ -58,9 +60,9 @@ export function phaseAt3(messages: readonly PhaseMessage[], upToIndex?: number):
 
 /** One message's advance of the phase (pure fold step). */
 function advance(
-	phase: Phase3,
+	phase: SessionPhase,
 	parts: PhaseMessage["parts"] | undefined,
-): Phase3 {
+): SessionPhase {
 	if (!parts) return phase;
 	for (const part of parts) {
 		// STRICTLY SEQUENTIAL: probe → plan only via a concluded probe_done,
@@ -79,6 +81,12 @@ function advance(
 			phase === "plan" && isTeachQuestionPart(part)
 		) {
 			phase = "teach";
+		}
+		// teach → apply via the learner's Start (the projected apply-decision
+		// marker). The server only writes a decision answering a clean
+		// propose_apply, so the view trusts the marker.
+		if (phase === "teach" && part.type === "data-apply-decision" && (part as { data?: { start?: unknown } }).data?.start === true) {
+			phase = "apply";
 		}
 	}
 	return phase;
@@ -126,9 +134,9 @@ export function teachStepIndex(
  * 0..i each time (quadratic); this is the same derivation, linear.
  * out[i] === phaseAt3(messages, i) for every i.
  */
-export function phaseTimeline(messages: readonly PhaseMessage[]): Phase3[] {
-	const out: Phase3[] = [];
-	let phase: Phase3 = "probe";
+export function phaseTimeline(messages: readonly PhaseMessage[]): SessionPhase[] {
+	const out: SessionPhase[] = [];
+	let phase: SessionPhase = "probe";
 	for (let i = 0; i < messages.length; i++) {
 		phase = advance(phase, messages[i]?.parts);
 		out.push(phase);
@@ -138,20 +146,26 @@ export function phaseTimeline(messages: readonly PhaseMessage[]): Phase3[] {
 
 // ─── the native fold (Wave D: record-side phase over LhMessage[]) ───────────
 
-import { probeDoneResultIds, type LhMessage } from "./native-messages.ts";
+import { hasProbeDone, probeDoneResultIds, type LhMessage } from "./native-messages.ts";
+import { applyStartIndex } from "./apply.ts";
 
 /** The phase at `upToIndex` (inclusive; default: the last message) of a
  *  NATIVE record. probe→plan advances at the probe_done call's clean
  *  toolResult; plan→teach at the assistant message carrying the first
  *  nodeId-tagged quiz CALL (mirrors the view fold — same seam, native
  *  shape). */
-export function phaseAt3Lh(messages: readonly LhMessage[], upToIndex?: number): Phase3 {
-	let phase: Phase3 = "probe";
+export function phaseAt3Lh(messages: readonly LhMessage[], upToIndex?: number): SessionPhase {
+	let phase: SessionPhase = "probe";
 	const last = Math.min(upToIndex ?? messages.length - 1, messages.length - 1);
 	const concluded = probeDoneResultIds(messages.slice(0, last + 1));
+	const applyAt = applyStartIndex(messages.slice(0, last + 1));
 	for (let i = 0; i <= last; i++) {
 		const m = messages[i]!;
 		const role = (m as { role?: string }).role;
+		if (i === applyAt && phase === "teach") {
+			phase = "apply";
+			continue;
+		}
 		if (role === "toolResult") {
 			if (phase === "probe" && concluded.has(m.id)) phase = "plan";
 		} else if (role === "assistant") {
@@ -176,4 +190,17 @@ export function phaseAt3Lh(messages: readonly LhMessage[], upToIndex?: number): 
 		}
 	}
 	return phase;
+}
+
+// ─── the conversation agent (one seam for the handler) ───────────────────────
+
+/** Which conversation agent a request builds (chat-handler, compaction):
+ * practice sessions → the practitioner; teaching sessions → prober until a
+ * concluded probe_done, teacher after it, mentor from the Apply seam on. */
+export type ConversationAgent = "prober" | "teacher" | "mentor" | "practice";
+
+export function conversationAgentFor(record: { kind?: string; messages: readonly LhMessage[] }): ConversationAgent {
+	if (record.kind === "practice") return "practice";
+	if (applyStartIndex(record.messages) !== -1) return "mentor";
+	return hasProbeDone(record.messages as LhMessage[]) ? "teacher" : "prober";
 }

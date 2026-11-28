@@ -50,6 +50,7 @@ import { compactAnswerForModel, type QuestionAnswerData } from "./question-core.
 import { activeCompactionOf, keptIndexFor } from "./compaction.ts";
 import { parseQuestionInput } from "./tool-parts.ts";
 import { expandCitationsForModel } from "./citations.ts";
+import { applyDecisionText, PROPOSE_APPLY_TOOL, type ApplyDecisionDetails, type ProjectAbandonedDetails } from "./contracts/apply.ts";
 import { readPluginQuestionMessageAnnotation, readPluginQuestionAnswer, readPluginQuestionCancellation, samePluginQuestionOccurrence, type PluginQuestionAnnotationRead, type PluginQuestionOccurrence, type PluginQuestionOccurrenceMap, type PluginQuestionSnapshot } from "./plugin-questions.ts";
 
 /** The hard-invariant wording for an aborted turn's unanswered calls —
@@ -84,7 +85,9 @@ export interface LhMarkerMessage {
 		| "problem-dismissed"
 		| "compaction"
 		| "side-question"
-		| "side-question-told";
+		| "side-question-told"
+		| "apply-decision"
+		| "project-abandoned";
 	/** The model-facing text ("" for plan blocks — UI-only). */
 	content: string;
 	display: boolean;
@@ -404,6 +407,40 @@ export function newProblemDismissedMarker(problemCallId: string): LhMarkerMessag
 	};
 }
 
+// ─── the Apply phase (docs/shinka-vision.md §4) ──────────────────────────────
+
+/** The learner's answer to a propose_apply card — an input event, not the
+ *  call's result (the call was acked at pose time, like a practice pose).
+ *  The model reads applyDecisionText; start:true is the teach → apply seam. */
+export function newApplyDecisionMessage(proposalCallId: string, start: boolean, text?: string): LhMarkerMessage {
+	const trimmed = text?.trim();
+	const details: ApplyDecisionDetails = { proposalCallId, start, ...(!start && trimmed ? { text: trimmed } : {}) };
+	return {
+		id: newMessageId(),
+		role: "custom",
+		customType: "apply-decision",
+		content: applyDecisionText(start, details.text),
+		display: true,
+		details,
+		timestamp: Date.now(),
+	};
+}
+
+/** The learner abandoned the active project (the brief card's button). UI-ONLY:
+ *  no model turn follows — the session is complete from here on. */
+export function newProjectAbandonedMarker(lockCallId: string): LhMarkerMessage {
+	const details: ProjectAbandonedDetails = { lockCallId };
+	return {
+		id: newMessageId(),
+		role: "custom",
+		customType: "project-abandoned",
+		content: "",
+		display: true,
+		details,
+		timestamp: Date.now(),
+	};
+}
+
 /** The dismissal's deferred conclude (owner ruling 2026-10-04): the pair
  *  prepended to the user's NEXT input — a synthetic assistant message
  *  carrying a conclude call (outcome "dismissed") plus its ack result, so
@@ -697,7 +734,7 @@ export function toLlmMessages(messages: readonly AgentMessage[]): Message[] {
 			// UI-only markers: plan blocks, and problem dismissals (the
 			// synthesized conclude pair carries the model's face).
 			// Empty side markers carry no model-facing exchange.
-			if (marker.customType === "plan-block" || marker.customType === "problem-dismissed") continue;
+			if (marker.customType === "plan-block" || marker.customType === "problem-dismissed" || marker.customType === "project-abandoned") continue;
 			if (marker.customType === "side-question" && !marker.content) continue;
 			// The head supersedes every compaction marker, not only its own
 			// stored position. Without a resolved head, preserve the existing
@@ -987,8 +1024,8 @@ export function nativeInputCause(message: AgentMessage, history: readonly AgentM
 	if (message.role === "system" || message.role === "assistant") return "neutral";
 	if (message.role === "custom") {
 		if (["probe-handoff", "subagent-steer", "subagent-abort"].includes(message.customType)) return "automatic";
-		if (["practice-thinking", "plugin-problem-submission", "practice-next"].includes(message.customType)) return "learner";
-		return ["graph-context", "plan-block", "problem-dismissed", "compaction", "side-question", "side-question-told"].includes(message.customType) ? "neutral" : "unrecognizable";
+		if (["practice-thinking", "plugin-problem-submission", "practice-next", "apply-decision"].includes(message.customType)) return "learner";
+		return ["graph-context", "plan-block", "problem-dismissed", "compaction", "side-question", "side-question-told", "project-abandoned"].includes(message.customType) ? "neutral" : "unrecognizable";
 	}
 	if (message.role === "toolResult") {
 		const pluginAnswer = readPluginQuestionAnswer(message.details);
@@ -1079,6 +1116,9 @@ export function needsContinuation(record: readonly LhMessage[]): boolean {
 				!!pluginProblemForCall(messages, { messageId: owner.id, contentIndex, toolCallId: call.id, toolName: call.name }))),
 	);
 	if (posedProblem) return false;
+	// APPLY (Shinka): a batch acking propose_apply owes nothing either — the
+	// call ended the turn deliberately; the learner's choice is the next input.
+	if (results.some((m) => !m.isError && m.toolName === PROPOSE_APPLY_TOOL)) return false;
 	const answered = new Set(results.map((m) => m.toolCallId));
 	const calls = (content as Array<{ type?: string; id?: string; name?: string }>).filter(
 		(b) => b.type === "toolCall" && typeof b.id === "string",

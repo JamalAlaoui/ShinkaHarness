@@ -7,7 +7,7 @@
  */
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { LhMessage } from "../native-messages.ts";
-import type { Phase3 } from "../phases.ts";
+import type { SessionPhase } from "../phases.ts";
 import type { PlanNodeStatus, PlanTree } from "./plan.ts";
 import type { EmissionStats } from "./graph.ts";
 
@@ -31,6 +31,9 @@ export interface ChatRecord {
 	imageSnapshots?: Record<string, ImageSnapshot>;
 	/** The session's kind; an absent field reads as teach. */
 	kind?: ChatKind;
+	/** Teaching sessions only: the Apply phase is enabled (chosen at creation).
+	 *  Absent reads as OFF, so sessions created before Apply behave as before. */
+	apply?: boolean;
 	/** The session's plan tree, written by the native plan tools. */
 	tree?: PlanTree;
 	/** Append-only usage log, separate from message history: one entry per billed
@@ -303,7 +306,7 @@ export interface ChatSummary {
 	messageCount: number;
 	/** Transcript-derived phase: probe ends at successful probe_done completion;
 	 * plan ends at the first node-tagged teaching question call, not its answer. */
-	phase: Phase3;
+	phase: SessionPhase;
 	/** An unanswered quiz/ask question is waiting for the learner. */
 	pendingQuestion: boolean;
 	/** A practice problem is posed but not concluded. False on teaching sessions. */

@@ -4,9 +4,9 @@
 
 [API index](README.md) · [Data access and host boundaries](../plugin-authoring.md#backend-and-data)
 
-- [Phase3](#phase3) — supporting declaration
+- [SessionPhase](#sessionphase) — supporting declaration
 
-## Phase3
+## SessionPhase
 
 Supporting declaration used by a public type. This is not an additional runtime API or SDK helper.
 
@@ -16,14 +16,16 @@ not from plan-tree occupancy or an explicit plan-acceptance flag:
 - probe: until probe_done has a successful tool result.
 - plan: after probe completion, until a node-tagged teaching question call.
 - teach: from that first call onward, without waiting for its answer.
+- apply (Shinka, docs/shinka-vision.md §4): from the learner's Start on a
+  propose_apply card (an apply-decision marker with start:true) onward.
 
 Native quiz/explain calls and supported plugin teaching-question annotations
 supply the teaching boundary. Native-record summaries and projected-view
 dividers use the same event boundaries; presenting a plan alone does not
 advance the displayed phase to teach.
 
-The three phases of a session, as the picker / header / dividers see them.
+The phases of a teaching session, as the header / dividers see them.
 
 ```ts
-export type Phase3 = "probe" | "plan" | "teach";
+export type SessionPhase = "probe" | "plan" | "teach" | "apply";
 ```
