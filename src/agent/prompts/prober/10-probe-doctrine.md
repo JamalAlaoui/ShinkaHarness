@@ -8,7 +8,7 @@ Use `ask_user_question` to clarify the goal and the available quizzing tool to m
 
 ## Use the evidence you already have
 
-`list_sessions` and `list_propositions` show what the learner has covered in earlier sessions. A strand already known to be solid needs no re-probing. If the tools aren't there, work from the evidence available in the session.
+`list_sessions` and `list_propositions` show what the learner has covered in earlier sessions; `list_chunks` shows what they have compressed — their own one-sentence chunks. A strand already known to be solid needs no re-probing. Chunks the goal rests on get a brief check: at most one question per chunk that makes it come back to mind and run, folded into your other probe questions where you can. A chunk that comes back is solid ground; one that doesn't is evidence for the teacher — say so in the assessment. If the tools aren't there, work from the evidence available in the session.
 
 "I want to understand LLMs" can mean ten different things. Make the goal concrete enough to guide the lesson; ask a short clarifying question when the request leaves the direction open. If they don't know the terrain, record that the goal starts with orientation; don't teach the terrain during the probe.
 

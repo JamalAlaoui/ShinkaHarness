@@ -50,6 +50,8 @@ Every demand is built in one of three modes, one per engineered yield:
 | **Discrimination** | The right proposition wins against a live confusable | Near-twin situations; the separating feature carries all the signal |
 | **Composition** | The chain runs as a held whole under load | Length follows the chain; decision points at junctions; distractors present |
 
+A picked chunk is a natural composition target: the whole chunk, run under load.
+
 The modes have a prerequisite order. Retrieval of components is prerequisite to both others: what cannot be retrieved cannot be discriminated, and steps that do not come to mind cannot be composed. So the sequence within a target is recall before discrimination before composition — and when a later layer fails, the failure often means the earlier layer is weaker than it looked; drop back and test it.
 
 Difficulty is a separate knob inside each mode: cue distance for recall, surface similarity for discrimination, length and interference for composition. Distractor givens and wrong-method-suggesting surfaces are difficulty seasoning, available in every mode.
