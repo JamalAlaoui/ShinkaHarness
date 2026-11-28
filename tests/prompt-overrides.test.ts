@@ -441,12 +441,14 @@ describe("Practice settings API and effective prompt loading", () => {
 	it("chunks (Shinka §6): the teacher composes the chunk doctrine; prober and practice learn list_chunks", () => {
 		assert.ok(effectivePromptSegments("teacher", {}).some((s) => s.path === "teacher/25-chunks.md"));
 		const teacher = teacherAgent.composeInstructions("teacher");
-		assert.match(teacher, /# Compressing a node into a chunk/);
-		assert.match(teacher, /a node's one completion moment is its chunk/);
+		assert.match(teacher, /# Compressing a milestone into a chunk/);
+		assert.match(teacher, /a milestone's one completion moment is its chunk/);
+		assert.match(teacher, /Judge it for errors, not completeness/);
+		assert.match(teacher, /the final milestone's chunk saved/);
 		assert.doesNotMatch(teacher, /nodes are never marked finished/);
 		assert.match(teacherAgent.composeInstructions("prober"), /`list_chunks` shows what they have compressed/);
 		assert.match(teacherAgent.composeInstructions("practice"), /\*\*Picked chunks\*\*/);
-		assert.doesNotMatch(teacherAgent.composeInstructions("mentor"), /Compressing a node into a chunk/, "the mentor does not compose teacher fragments");
+		assert.doesNotMatch(teacherAgent.composeInstructions("mentor"), /Compressing a milestone into a chunk/, "the mentor does not compose teacher fragments");
 	});
 
 	for (const segment of ["practice/00-base.md", "practice/10-doctrine.md"]) {
