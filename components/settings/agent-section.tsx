@@ -215,6 +215,13 @@ export function composeGraphTools(agent: AgentSettings | undefined, on: boolean)
 	return { ...agent, graphTools: { enabled: on } };
 }
 
+/** Compose the Apply default (Shinka): the per-session toggle's starting
+ *  value at creation. Its own agent-section key; absent = ON; the write is
+ *  explicit either way. Pure — exported for tests. */
+export function composeApplyDefault(agent: AgentSettings | undefined, on: boolean): AgentSettings {
+	return { ...agent, apply: { defaultEnabled: on } };
+}
+
 /** Compose: one slot's model/thinking override. Empty model = absent
  *  override (Default — falls to the factory pin); empty thinking = the
  *  tier keeps its resolved thinking budget. Per-field independence, same
@@ -823,6 +830,20 @@ export function AgentSection({
 						</SettingsRow>
 					);
 				})()}
+				{/* The Apply default (Shinka, docs/shinka-vision.md §4): the starting
+				    value of the per-session Apply toggle at creation. Existing
+				    sessions keep their own choice. */}
+				<SettingsRow
+					label="Apply by default"
+					hint="New teaching sessions end with a real-world project and an oral defense; each session can still switch it at creation"
+					testid="apply-default-row"
+				>
+					<Toggle
+						checked={agent?.apply?.defaultEnabled ?? true}
+						label="apply by default"
+						onChange={(on) => onSectionChange(composeApplyDefault(agent, on))}
+					/>
+				</SettingsRow>
 				{TOGGLE_TOOLS.map((id) => (
 					<SettingsRow
 						key={id}

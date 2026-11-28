@@ -218,6 +218,16 @@ export function parseAgentSettingsBody(body: unknown): SettingsBodyResult<AgentS
 		}
 		settings.graphTools = graphTools.enabled === undefined ? {} : { enabled: graphTools.enabled };
 	}
+	// The Apply default (Shinka): object shape only; `defaultEnabled` boolean
+	// when present. Absent = ON.
+	if (raw.apply !== undefined) {
+		const apply = asRecord(raw.apply);
+		if (!apply) return { ok: false, error: "apply must be an object" };
+		if (apply.defaultEnabled !== undefined && typeof apply.defaultEnabled !== "boolean") {
+			return { ok: false, error: "apply.defaultEnabled must be a boolean" };
+		}
+		settings.apply = apply.defaultEnabled === undefined ? {} : { defaultEnabled: apply.defaultEnabled };
+	}
 	if (raw.fileAccess !== undefined) {
 		const parsed = parseFileAccessSettings(raw.fileAccess);
 		if (!parsed.ok) return parsed;

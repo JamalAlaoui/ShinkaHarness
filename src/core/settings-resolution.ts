@@ -88,6 +88,9 @@ export interface EffectiveSettings {
 		/** Prober graph tools (wave 7): passthrough delta as stored —
 		 * absent/undefined enabled = ON; consumers use graphToolsEnabled. */
 		graphTools: { enabled?: boolean };
+		/** The Apply default (Shinka): passthrough delta — absent = ON;
+		 *  consumers use applyDefaultEnabled. */
+		apply: { defaultEnabled?: boolean };
 	};
 	/** The resolved strong/cheap/vision slots: each tier's concrete model or
 	 *  NULL when the tier holds no model (no factory floor — BYOK all the
@@ -208,6 +211,7 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 			prompts: agent.prompts ?? {},
 			search: agent.search ?? {},
 			graphTools: agent.graphTools ?? {},
+			apply: agent.apply ?? {},
 		},
 		models: {
 			strong: resolveSlot(modelsSection.strong),
@@ -284,6 +288,11 @@ export function renderingEnabled(graph: { rendering: boolean }): boolean {
  * effective gate composes the graph master switch AND the toggle.
  * Teacher's tool factories consume this at registration time.
  */
+/** The per-session Apply toggle's default at creation (Shinka): absent = ON. */
+export function applyDefaultEnabled(effective: { agent: { apply: { defaultEnabled?: boolean } } }): boolean {
+	return effective.agent.apply.defaultEnabled ?? true;
+}
+
 export function graphToolsEnabled(effective: {
 	graph: { enabled: boolean };
 	agent: { graphTools: { enabled?: boolean } };

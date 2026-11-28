@@ -373,6 +373,10 @@ export interface AgentSettings {
 	 *  tool-toggles map. Absent = enabled (the toggle discipline); the
 	 *  effective gate composes graph.enabled AND this switch. */
 	graphTools?: { enabled?: boolean };
+	/** The Apply phase (Shinka, docs/shinka-vision.md §4): the DEFAULT of the
+	 *  per-session Apply toggle at creation. Absent = ON. Each session stores
+	 *  its own choice; changing this never touches existing sessions. */
+	apply?: { defaultEnabled?: boolean };
 	/** System-prompt override SWITCHES keyed by segment path (absent key =
 	 *  off). Switch-on requires the override file to exist (enforced by the
 	 *  route); the switch is explicit so users keep a file on disk but run
@@ -789,6 +793,13 @@ function sanitizeAgent(raw: Record<string, unknown>): AgentSettings {
 		const enabled = (raw.graphTools as Record<string, unknown>).enabled;
 		if (enabled === undefined) out.graphTools = {};
 		else if (typeof enabled === "boolean") out.graphTools = { enabled };
+	}
+	// The Apply default (Shinka): same lenient read side — a bad shape drops
+	// the key and the default ON resumes.
+	if (raw.apply !== null && typeof raw.apply === "object" && !Array.isArray(raw.apply)) {
+		const defaultEnabled = (raw.apply as Record<string, unknown>).defaultEnabled;
+		if (defaultEnabled === undefined) out.apply = {};
+		else if (typeof defaultEnabled === "boolean") out.apply = { defaultEnabled };
 	}
 	// Never drop a malformed access policy into the unrestricted default.
 	// The strict store reader separately reports its configuration error;
