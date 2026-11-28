@@ -69,10 +69,10 @@ A side answer is **not an application turn**. [`server/side-chat.ts`](../src/ser
 
 | Agent | Interaction | Other tools |
 | --- | --- | --- |
-| Prober | `probe` or `recall`, `ask_user_question`, `probe_done` | Read-only files, research/PDF dispatch; gated graph readers |
-| Teacher | `quiz` or `explain`, `ask_user_question`, `plan_init`; `propose_apply` when the session's Apply choice is on | Read-only files, research/PDF/demo/visual dispatch; `show_image` |
+| Prober | `probe` or `recall`, `ask_user_question`, `probe_done` | Read-only files, research/PDF dispatch; gated graph readers; `list_chunks` |
+| Teacher | `quiz` or `explain`, `ask_user_question`, `plan_init` (with `buildsOn`), `request_chunk`, `accept_chunk`; `propose_apply` when the session's Apply choice is on | Read-only files, research/PDF/demo/visual dispatch; `show_image`; `list_chunks` |
 | Mentor | `project_lock`, `project_verdict` (conversation, no question tools) | Read-only files, research/PDF dispatch; `show_image`; no plugin contributions |
-| Practitioner | `problem`, `conclude` | Read-only files, research/PDF dispatch; gated graph readers |
+| Practitioner | `problem`, `conclude` | Read-only files, research/PDF dispatch; gated graph readers; `list_chunks` |
 
 Mechanic choices, settings toggles, and readiness affect availability. Practice side tools are composed separately from teaching toggles. Claude-family agents can receive `send_to_user`. Argument healing precedes semantic validation; invalid calls return errors the model can correct.
 
@@ -95,6 +95,17 @@ All of its state is derived from the transcript in [`core/apply.ts`](../src/core
 - **Compaction.** The mentor's turn-scoped gate seeds from the record. Each turn restates the active lock in the system prompt, so compaction cannot drop it.
 - **Completion.** A clean verdict, or the turn-less `POST /api/chats/:id/abandon` with its `project-abandoned` marker, makes the session complete. Turn, steer, dismiss and side-chat inputs are then refused with 409, and job deliveries park.
 - **Graph.** Coverage reads only the record before the Apply seam, so the Apply phase is never extracted.
+
+### Chunks
+
+Chunks are Shinka's chunk library ([vision](shinka-vision.md) §6): the learner's own one-sentence compression of a completed plan node, kept across sessions. They are the first core store of learner state, so they live apart from the graph ledgers. In-session state is derived from the transcript in [`core/chunks.ts`](../src/core/chunks.ts); the library is [`ChunkStore`](../src/core/ports.ts).
+
+- **Request.** When a node lands, the teacher's `request_chunk {nodeId}` returns an ack and terminates the turn. While it waits, the chunk dock replaces the composer and only a `chunk-attempt` input is accepted; it writes a marker and runs a normal teacher turn.
+- **Judgment.** `accept_chunk` saves the newest unaccepted attempt **verbatim** (idempotent per attempt). A sentence that does not hold is rejected by requesting again; the re-request supersedes it. One turn gate is shared with `propose_apply`, which is refused while a chunk is open (compress first, then Apply).
+- **The record.** A chunk stores its label (the node's title), sentence, source `chatId` and `nodeId`, its session span (`messageIds`: after the session's previous accepted chunk up to the attempt) and `contains` (the node's `buildsOn` at save time). Down-links are **derived on read**: propositions whose provenance points into the span, and chains whose conclusion and every premise are among them. They fill in as extraction catches up and follow graph deletion and simplification.
+- **Builds on.** `plan_init` takes `buildsOn` per node, validated against the map and the library. The current node's chunks show as chips above the dock; plan labels mark such nodes with ◆ and the plan popup lists them.
+- **Reading.** `list_chunks` (always on; proposition names ride the graph-tools gate) serves teacher, prober and practice. `GET /api/chunks` serves the Chunks page, the handles and the practice picker's Chunks tab; picked chunks ride creation as `graphContext.chunks` into the graph-context marker. `PATCH`/`DELETE /api/chunks/:id` edit a sentence freely or remove a chunk (stripped from its containers); both emit `chunks-changed`.
+- **Deletion.** Deleting a session (or sources/folders) in `delete-nodes` mode deletes its chunks; `preserve-graph` keeps them.
 
 [Prompt composition](../src/agent/prompts/README.md) and [tool-content display recovery](tool-content-recovery.md) have separate references. Plugins can add bounded question/problem types without replacing builtins; see [Trusted local plugins](#trusted-local-plugins-api-v1).
 
@@ -168,6 +179,7 @@ Extraction is the construction writer, not the only mutation: source/session/nod
 | Conversations, plans, usage, image snapshots, side questions | `chats/*.json` |
 | Worker computation and delivery obligations | `jobs/*.json` |
 | Propositions, chains, checkpoints, coverage | `graph/{nodes,chains,sessions,coverage}.jsonl` |
+| The chunk library (learner state, Shinka §6) | `chunks/chunks.json` (own version stamp; newer refused) |
 | Sources, organization, positions, render preferences | JSON maps under `graph/` |
 | Preferences and prompt overrides | `settings.json`, `prompts/` |
 | Core plugin writable records | `core-plugin-data/<id>/` |

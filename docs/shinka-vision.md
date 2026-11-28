@@ -127,6 +127,6 @@ Shinka is a standalone project. Staying merge-compatible with upstream LearnHarn
 These follow from the decisions above and must be settled when the implementation plan is written:
 
 - **The Teach → Apply seam.** Both the teacher's Apply proposal and a break offer belong to this seam. Their order and combination are not decided.
-- **The final plan node.** Its chunk compression, a possible break offer and the Apply proposal all meet at the end of teaching.
+- **The final plan node.** Its chunk compression, a possible break offer and the Apply proposal all meet at the end of teaching. *Settled with the chunk implementation:* the last node is compressed like every other, and Apply is proposed only once its chunk is saved (`propose_apply` is refused while a chunk is open). Where a break offer fits is left for the breaks plan.
 - **Teacher stuck detection.** What counts as stuck, so that the teacher offers a break instead of more repair, needs doctrine wording.
-- **The probe check of old chunks.** How the prober checks relevant chunks briefly, without lengthening the probe, needs doctrine wording.
+- **The probe check of old chunks.** How the prober checks relevant chunks briefly, without lengthening the probe, needs doctrine wording. *Settled with the chunk implementation:* at most one question per goal-relevant chunk, folded into the probe's other questions where possible (`prober/10-probe-doctrine.md`).
