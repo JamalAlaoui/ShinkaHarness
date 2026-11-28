@@ -21,6 +21,10 @@ export interface PlanNode {
 	 *  builds on — declared by the teacher in plan_init. Drives the "builds
 	 *  on" handles and the nesting of the node's own chunk. */
 	buildsOn?: string[];
+	/** Shinka §6: a node where an idea closes and the learner compresses
+	 *  it into a chunk — declared by the teacher in plan_init. End nodes
+	 *  are milestones without the flag (core/chunks.ts milestoneIds). */
+	milestone?: true;
 }
 
 export interface PlanEdge {

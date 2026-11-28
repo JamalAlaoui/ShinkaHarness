@@ -33,7 +33,7 @@
  * model can continue mid-thought.
  */
 
-import { acceptedChunkNodes } from "./chunks.ts";
+import { acceptedChunkNodes, milestoneIds } from "./chunks.ts";
 import { citationsToReadableText } from "./citations.ts";
 import type { PlanTree } from "./contracts/plan.ts";
 import { derivePlanStatusesLh, derivedNodeStatus } from "./contracts/plan.ts";
@@ -375,11 +375,12 @@ export function planTreeToText(tree: PlanTree | undefined, messages: readonly Lh
 	const byId = new Map(tree.nodes.map((n) => [n.id, n]));
 	// Chunks (Shinka §6): which nodes are compressed, and what each builds on.
 	const chunked = acceptedChunkNodes(messages);
+	const milestones = milestoneIds(tree);
 	const lines: string[] = [];
 	for (const node of tree.nodes) {
 		const status = derivedNodeStatus(statuses, node.id);
 		const summary = node.summary ? ` — ${node.summary}` : "";
-		const chunk = chunked.has(node.id) ? " [chunk saved]" : "";
+		const chunk = (milestones.has(node.id) ? " [milestone]" : "") + (chunked.has(node.id) ? " [chunk saved]" : "");
 		const buildsOn = node.buildsOn?.length ? ` — builds on chunks: ${node.buildsOn.join(", ")}` : "";
 		lines.push(`- [${status}]${chunk} ${node.title} (${node.id})${summary}${buildsOn}`);
 	}

@@ -139,3 +139,33 @@ test("plan_init buildsOn: validated against the map and the library, stored on t
 	assert.deepEqual(saved!.nodes.map((n) => n.buildsOn), [undefined, ["ck_old"]]);
 	assert.match((res.content[0] as { text: string }).text, /"buildsOn":\{"b":\["ck_old"\]\}/);
 });
+
+test("milestones: request_chunk only at a milestone; plan_init stores declarations and echoes declared + end nodes; contains spans the group", async () => {
+	const chain: PlanTree = {
+		nodes: [{ id: "ohm", title: "Ohm's law", buildsOn: ["ck_old"] }, { id: "kvl", title: "KVL", milestone: true }, { id: "div", title: "Dividers" }],
+		edges: [{ from: "ohm", to: "kvl" }, { from: "kvl", to: "div" }],
+		version: 1,
+	};
+	const messages = teach();
+	const ctx = { ...ctxOf(messages, library([OLD])), chatStore: { getChat: () => ({ messages, tree: chain }), listChats: () => [] } };
+	const gate = createChunkGate(ctx);
+	assert.match(requestChunkRefusal({ messages, tree: chain }, gate, "ohm")!, /"ohm" is not a milestone — chunks form at milestones only \(kvl, div\)/);
+	assert.equal(requestChunkRefusal({ messages, tree: chain }, gate, "kvl"), null);
+	const tools = teacherChunkTools(ctx, gate);
+	const req = await tools.request_chunk!.execute("rq", { nodeId: "kvl" }, undefined as never);
+	assert.deepEqual((req.details as { covers: string[] }).covers, ["Ohm's law", "KVL"]);
+	const asked = call("request_chunk", { nodeId: "kvl" }, "rq");
+	const withAttempt = [...messages, asked, ok(asked), newChunkAttemptMessage("rq", "kvl", "KVL", "loops sum to zero")];
+	const store = library([OLD]);
+	const accepting = { ...ctxOf(withAttempt, store), chatStore: { getChat: () => ({ messages: withAttempt, tree: chain }), listChats: () => [] } };
+	await teacherChunkTools(accepting).accept_chunk!.execute("y", {}, undefined as never);
+	assert.deepEqual(store.list().find((c) => c.nodeId === "kvl")!.contains, ["ck_old"], "ohm's buildsOn rides the kvl chunk that packs it");
+
+	let saved: PlanTree | null = null;
+	const plan = planTools({ chatId: "c", chatStore: { getChat: () => ({ messages: [] }), saveTree: (_id: string, t: PlanTree) => { saved = t; } } as never });
+	const refused = await plan.plan_init!.execute("p", { mermaid: "graph TD\n a[A] --> b[B]", milestones: ["zz"] }, undefined as never);
+	assert.match(String((refused as { content: Array<{ text: string }> }).content[0]!.text), /milestones: \\"zz\\" is not a node/);
+	const res = await plan.plan_init!.execute("p2", { mermaid: "graph TD\n a[A] --> b[B] --> c[C]", milestones: ["a"] }, undefined as never);
+	assert.deepEqual(saved!.nodes.map((n) => n.milestone), [true, undefined, undefined]);
+	assert.match((res.content[0] as { text: string }).text, /"milestones":\["a","c"\]/);
+});

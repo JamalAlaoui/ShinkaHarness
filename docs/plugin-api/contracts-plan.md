@@ -57,6 +57,7 @@ export interface PlanNode {
     title: string;
     summary?: string;
     buildsOn?: string[];
+    milestone?: true;
 }
 ```
 
@@ -66,6 +67,7 @@ export interface PlanNode {
 - [title](#plannode-title)
 - [summary](#plannode-summary)
 - [buildsOn](#plannode-buildson)
+- [milestone](#plannode-milestone)
 
 ### PlanNode id
 
@@ -99,6 +101,16 @@ on" handles and the nesting of the node's own chunk.
 
 ```ts
 buildsOn?: string[];
+```
+
+### PlanNode milestone
+
+Shinka §6: a node where an idea closes and the learner compresses
+it into a chunk — declared by the teacher in plan_init. End nodes
+are milestones without the flag (core/chunks.ts milestoneIds).
+
+```ts
+milestone?: true;
 ```
 
 ## PlanTree

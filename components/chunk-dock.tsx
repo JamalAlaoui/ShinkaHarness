@@ -16,8 +16,10 @@ import { isInteractionScopeEligible } from "./plugin-input-focus";
  * The field claims the dictation target while mounted, like the Apply
  * dock's Not-yet field.
  */
-export function ChunkDock({ nodeTitle, disabled, onSubmit, onEscape }: {
+export function ChunkDock({ nodeTitle, covers = [], disabled, onSubmit, onEscape }: {
 	nodeTitle: string;
+	/** The titles of the nodes this chunk packs (the milestone's group). */
+	covers?: readonly string[];
 	/** A turn, compaction or sync is in the way. */
 	disabled: boolean;
 	onSubmit: (sentence: string) => void;
@@ -46,6 +48,7 @@ export function ChunkDock({ nodeTitle, disabled, onSubmit, onEscape }: {
 				<DiamondIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
 				<div className="min-w-0">
 					<p className="text-sm font-medium">Compress: {nodeTitle}</p>
+					{covers.length > 1 && <p data-testid="chunk-dock-covers" className="text-xs text-muted-foreground">Packs: {covers.join(", ")}</p>}
 					<p className="text-sm text-muted-foreground">Say what you now understand, in one sentence, in your own words.</p>
 				</div>
 			</div>

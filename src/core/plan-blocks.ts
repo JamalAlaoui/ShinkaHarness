@@ -19,6 +19,7 @@ import type { PlanBlockData, PlanTree } from "./contracts.ts";
 import { derivePlanStatusesLh } from "./contracts.ts";
 import type { LhMessage } from "./native-messages.ts";
 import { newPlanBlockMessage } from "./native-messages.ts";
+import { milestoneIds } from "./chunks.ts";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 
 /** The message part the chat renderer consumes (TeacherUIDataParts key
@@ -36,6 +37,7 @@ export interface PlanBlockPart {
  *  feed nothing, contracts/plan.ts derivePlanStatusesLh). */
 function snapshot(tree: PlanTree, messages: readonly LhMessage[]): PlanBlockData {
 	const statuses = derivePlanStatusesLh(tree, messages);
+	const milestones = milestoneIds(tree);
 	return {
 		kind: "full",
 		at: new Date().toISOString(),
@@ -45,6 +47,7 @@ function snapshot(tree: PlanTree, messages: readonly LhMessage[]): PlanBlockData
 			title: n.title,
 			status: statuses.current === n.id ? "current" : statuses.visited.has(n.id) ? "visited" : "upcoming",
 			...(n.buildsOn?.length ? { buildsOn: [...n.buildsOn] } : {}),
+			...(milestones.has(n.id) ? { milestone: true as const } : {}),
 		})),
 		edges: tree.edges.map((e) => ({ from: e.from, to: e.to })),
 	};

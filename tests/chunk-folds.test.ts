@@ -8,6 +8,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import test from "node:test";
 import {
+	milestoneGroup,
+	milestoneIds,
 	acceptedChunkNodes,
 	chunkDownLinks,
 	chunkRoots,
@@ -124,4 +126,17 @@ test("chunk store: create, edit, delete strips contains, deleteBySession, newer 
 	} finally {
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
+});
+
+test("milestones: declared nodes plus every end node; a chunk packs its milestone and what leads to it since the last one", () => {
+	const tree = {
+		nodes: [{ id: "a", title: "A" }, { id: "b", title: "B", milestone: true as const }, { id: "c", title: "C" }, { id: "d", title: "D" }],
+		edges: [{ from: "a", to: "b" }, { from: "b", to: "c" }, { from: "c", to: "d" }],
+	};
+	assert.deepEqual([...milestoneIds(tree)], ["b", "d"]);
+	assert.deepEqual([...milestoneIds({ ...tree, nodes: tree.nodes.map(({ milestone: _m, ...n }) => n) })], ["d"], "no declarations: the ends only");
+	assert.deepEqual(milestoneIds(undefined).size, 0);
+	assert.deepEqual(milestoneGroup(tree, "b", []), ["a", "b"]);
+	assert.deepEqual(milestoneGroup(tree, "d", ["b"]), ["c", "d"], "what b packed is not packed again");
+	assert.deepEqual(milestoneGroup(tree, "d", []), ["a", "b", "c", "d"]);
 });

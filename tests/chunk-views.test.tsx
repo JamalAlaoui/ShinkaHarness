@@ -37,6 +37,9 @@ describe("chunk faces", () => {
 		const html = wrap(<ChunkDock nodeTitle="Ohm's law" disabled={false} onSubmit={() => {}} />);
 		assert.ok(html.includes("Compress: Ohm&#x27;s law") && html.includes("in one sentence, in your own words") && html.includes('data-testid="chunk-save"'));
 		assert.ok(html.includes("Save chunk"));
+		assert.ok(!html.includes("chunk-dock-covers"), "a one-node chunk names no pack");
+		const packed = wrap(<ChunkDock nodeTitle="KVL" covers={["Ohm's law", "KVL"]} disabled={false} onSubmit={() => {}} />);
+		assert.ok(packed.includes("Packs: Ohm&#x27;s law, KVL"));
 	});
 
 	it("cards: the request waits, then states only the ask; the accept shows the saved sentence; attempts are lines", () => {
@@ -80,11 +83,13 @@ describe("chunk faces", () => {
 		assert.ok(html.includes("1 chunk"));
 	});
 
-	it("the plan marks nodes that build on chunks (◆) and the popup's legend names them", () => {
+	it("the plan marks nodes that build on chunks (◆) and milestones (◇); the popup's legend names them", () => {
 		const tree = { nodes: [{ id: "a", title: "Ohm", buildsOn: ["ck_a"] }, { id: "b", title: "Dividers" }], edges: [{ from: "a", to: "b" }], version: 1 };
 		const messages = [{ parts: [{ type: "tool-plan_init", state: "output-available", input: {}, output: { ok: true, tree } }] }];
 		const html = wrap(<PlanPopup messages={messages} onClose={() => {}} />);
 		assert.ok(html.includes("Ohm ◆"), "the label carries the mark");
+		assert.ok(html.includes("Dividers ◇") && !html.includes("Ohm ◆ ◇"), "the end node is a milestone; a step is not");
+		assert.ok(html.includes('data-testid="plan-milestone-legend"') && html.includes("a chunk forms here"));
 		assert.ok(html.includes('data-testid="plan-builds-on-legend"') && html.includes('data-testid="builds-on-chip"'));
 		const plain = wrap(<PlanPopup messages={[{ parts: [{ type: "tool-plan_init", state: "output-available", input: {}, output: { ok: true, tree: { ...tree, nodes: [{ id: "a", title: "Ohm" }] } } }] }]} onClose={() => {}} />);
 		assert.ok(!plain.includes("plan-builds-on-legend"));

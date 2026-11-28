@@ -18,7 +18,7 @@ import {
 	type PlanLayout,
 } from "@/components/plan-layout";
 import type { PlanBlockData, PlanNodeStatus, PlanTree } from "@/src/core";
-import { derivedNodeStatus, derivePlanStatuses } from "@/src/core";
+import { derivedNodeStatus, derivePlanStatuses, milestoneIds } from "@/src/core";
 import { Hint } from "@/components/ui/hint";
 import { useAppearance } from "@/components/settings/appearance";
 import { InteractionLayerOwner, useInteractionLayer } from "./interaction-layers";
@@ -191,6 +191,13 @@ const NO_EDGES: ReadonlyArray<{ from: string; to: string }> = [];
  */
 /** The plan label's "builds on earlier chunks" mark (Shinka §6). */
 export const BUILDS_ON_MARK = "◆";
+/** The plan label's "a chunk forms here" mark — milestones (Shinka §6). */
+export const MILESTONE_MARK = "◇";
+
+/** A node's diagram label with its chunk marks. */
+function markedTitle(title: string, buildsOn: boolean, milestone: boolean): string {
+	return [title, buildsOn ? BUILDS_ON_MARK : "", milestone ? MILESTONE_MARK : ""].filter(Boolean).join(" ");
+}
 
 /** The popup's legend: each node that builds on earlier chunks, with its
  *  handles (instant lookup). Mounted only when some node builds on one
@@ -214,10 +221,14 @@ export function usePlanLayout(plan: { nodes: readonly LayoutNode[]; edges: Reado
 	// Canonical reads can recreate the same plan, and status changes do not
 	// move its boxes. Key the chart and real-font probe on ordered geometry
 	// inputs, not the identities of the record's arrays or view objects.
+	const milestones = milestoneIds(plan ?? undefined);
 	const geometryKey = plan?.nodes.length ? JSON.stringify([
 		// Shinka §6: a node that builds on earlier chunks carries a ◆ in its
-		// label (the popup's legend names the chunks; the box sizes with it).
-		plan.nodes.map(({ id, title, buildsOn }: LayoutNode & { buildsOn?: readonly string[] }) => ({ id, title: buildsOn?.length ? `${title} ${BUILDS_ON_MARK}` : title })),
+		// label, a milestone (where a chunk forms) a ◇ (the popup's legend
+		// explains both; the box sizes with them).
+		plan.nodes.map(({ id, title, buildsOn }: LayoutNode & { buildsOn?: readonly string[] }) => ({
+			id, title: markedTitle(title, !!buildsOn?.length, milestones.has(id)),
+		})),
 		plan.edges.map(({ from, to }) => ({ from, to })),
 	]) : "";
 	const [nodes, edges] = useMemo((): readonly [readonly LayoutNode[], ReadonlyArray<{ from: string; to: string }>] => (
@@ -850,6 +861,9 @@ export function PlanPopup({ messages, onClose }: { messages: readonly PopupMessa
 					</div>
 				)}
 			</div>
+			{tree && milestoneIds(tree).size > 0 && (
+				<p data-testid="plan-milestone-legend" className="mt-2 text-xs text-muted-foreground">{MILESTONE_MARK} a chunk forms here</p>
+			)}
 			{tree?.nodes.some((n) => n.buildsOn?.length) && <BuildsOnLegend nodes={tree.nodes} />}
 		</div>
 		</InteractionLayerOwner.Provider>

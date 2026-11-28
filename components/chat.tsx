@@ -2160,6 +2160,7 @@ export function Chat({
 						<ChunkDock
 							key={chunkRequest.toolCallId}
 							nodeTitle={chunkNode?.nodeTitle ?? chunkRequest.input.nodeId}
+							covers={chunkNode?.covers}
 							disabled={busy || compacting || reconciliation !== "ready"}
 							onSubmit={(sentence) => void send({ type: "chunk-attempt", requestCallId: chunkRequest.toolCallId, sentence })}
 							onEscape={dictation.active ? dictation.cancel : undefined}

@@ -73,7 +73,7 @@ async function turn(chatId: string, input: unknown, build: Parameters<typeof han
 function teachingChat(): string {
 	const chat = chatStore.createChat("Chunk flow", undefined, { apply: true });
 	chatStore.saveSettings(chat.id, { model: { provider: "openrouter", id: "z-ai/glm-5.3-flash" } });
-	chatStore.saveTree(chat.id, { nodes: [{ id: "n1", title: "Ohm's law" }, { id: "n2", title: "Dividers" }], edges: [{ from: "n1", to: "n2" }], version: 1 });
+	chatStore.saveTree(chat.id, { nodes: [{ id: "n1", title: "Ohm's law", milestone: true }, { id: "n2", title: "Dividers" }], edges: [{ from: "n1", to: "n2" }], version: 1 });
 	const now = Date.now();
 	const messages: LhMessage[] = [
 		{ id: "u1", role: "user", content: "teach me voltage dividers", timestamp: now } as LhMessage,

@@ -10,6 +10,7 @@
 
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { GraphChain, GraphNode } from "./contracts/graph.ts";
+import type { PlanTree } from "./contracts/plan.ts";
 import type { LhMessage } from "./native-messages.ts";
 import { cleanCalls, markersOf, type ApplyToolCall } from "./apply.ts";
 import {
@@ -57,13 +58,50 @@ export function pendingChunkRequest(messages: readonly LhMessage[]): ApplyToolCa
 }
 
 /** The node a request_chunk call asked about: its call argument, titled by
- *  the result's details (the dock and the optimistic attempt read this). */
-export function requestedNode(messages: readonly LhMessage[], requestCallId: string): { nodeId: string; nodeTitle: string } | null {
+ *  the result's details, with the titles of the nodes its chunk packs (the
+ *  dock and the optimistic attempt read this). */
+export function requestedNode(messages: readonly LhMessage[], requestCallId: string): { nodeId: string; nodeTitle: string; covers: string[] } | null {
 	const call = cleanCalls<RequestChunkInput>(messages, REQUEST_CHUNK_TOOL).find((c) => c.toolCallId === requestCallId);
 	if (!call) return null;
 	const result = messages.find((m) => m.role === "toolResult" && (m as { toolCallId?: string }).toolCallId === requestCallId);
-	const title = (result as { details?: { nodeTitle?: unknown } } | undefined)?.details?.nodeTitle;
-	return { nodeId: call.input.nodeId, nodeTitle: typeof title === "string" && title ? title : call.input.nodeId };
+	const details = (result as { details?: { nodeTitle?: unknown; covers?: unknown } } | undefined)?.details;
+	const title = details?.nodeTitle;
+	const covers = Array.isArray(details?.covers) ? details.covers.filter((c): c is string => typeof c === "string" && c.length > 0) : [];
+	return { nodeId: call.input.nodeId, nodeTitle: typeof title === "string" && title ? title : call.input.nodeId, covers };
+}
+
+// ─── milestones (where chunks form) ──────────────────────────────────────────
+
+/** The plan's milestones: the nodes the teacher declared (`milestone`) plus
+ *  every END node (no other node depends on it) — so the last node is
+ *  always one, and a plan with no declarations chunks at its ends only. */
+export function milestoneIds(
+	tree: { nodes: ReadonlyArray<Pick<PlanTree["nodes"][number], "id" | "milestone">>; edges: ReadonlyArray<{ from: string }> } | undefined,
+): Set<string> {
+	if (!tree) return new Set();
+	const prerequisites = new Set(tree.edges.map((e) => e.from));
+	return new Set(tree.nodes.filter((n) => n.milestone || !prerequisites.has(n.id)).map((n) => n.id));
+}
+
+/** A node and everything it (transitively) rests on. */
+function withAncestors(tree: Pick<PlanTree, "edges">, id: string): Set<string> {
+	const out = new Set<string>([id]);
+	const stack = [id];
+	while (stack.length) {
+		const at = stack.pop()!;
+		for (const e of tree.edges) if (e.to === at && !out.has(e.from)) { out.add(e.from); stack.push(e.from); }
+	}
+	return out;
+}
+
+/** The nodes a milestone's chunk packs, in plan order: the milestone and
+ *  what it rests on, minus what the session's already-compressed
+ *  milestones packed. */
+export function milestoneGroup(tree: Pick<PlanTree, "nodes" | "edges">, milestoneId: string, compressed: Iterable<string>): string[] {
+	const group = withAncestors(tree, milestoneId);
+	for (const done of compressed) if (done !== milestoneId) for (const id of withAncestors(tree, done)) group.delete(id);
+	group.add(milestoneId);
+	return tree.nodes.filter((n) => group.has(n.id)).map((n) => n.id);
 }
 
 /** Clean accept_chunk calls with their record indices, oldest first. */

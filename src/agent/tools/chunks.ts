@@ -31,7 +31,7 @@ import {
 	type Chunk,
 } from "../../core/contracts/chunks.ts";
 import type { PlanTree } from "../../core/contracts/plan.ts";
-import { acceptedChunkNodes, chunkDownLinks, chunkSpanMessageIds, newChunkId, pendingChunkRequest, unacceptedAttempt, type ChunkAttempt } from "../../core/chunks.ts";
+import { acceptedChunkNodes, chunkDownLinks, chunkSpanMessageIds, milestoneGroup, milestoneIds, newChunkId, pendingChunkRequest, unacceptedAttempt, type ChunkAttempt } from "../../core/chunks.ts";
 import { applyStarted, pendingApplyProposal } from "../../core/apply.ts";
 import { emit } from "../../core/events.ts";
 import { getGraph } from "../../core/graph.ts";
@@ -92,6 +92,8 @@ export function requestChunkRefusal(record: { messages: readonly LhMessage[]; tr
 	if (hasUnresolvedQuestion(messages as LhMessage[])) return "a question is still open — let the learner answer it before requesting a chunk";
 	if (phaseAt3Lh(messages as LhMessage[]) !== "teach") return "teaching has not started — request a chunk only once a node has been taught and checked";
 	if (!record.tree?.nodes.some((n) => n.id === nodeId)) return `"${nodeId}" is not a node of the current plan`;
+	const milestones = milestoneIds(record.tree);
+	if (!milestones.has(nodeId)) return `"${nodeId}" is not a milestone — chunks form at milestones only (${[...milestones].join(", ")})`;
 	if (gate.accepted.has(nodeId)) return `"${nodeId}" is already compressed in this session`;
 	return null;
 }
@@ -101,10 +103,11 @@ export function requestChunkTool(ctx: ChunkToolContext, gate: ChunkGate): AgentT
 		name: REQUEST_CHUNK_TOOL,
 		label: REQUEST_CHUNK_TOOL,
 		description:
-			"Ask the learner to compress a plan node into ONE sentence in their own words — once the node's understanding has landed, " +
-			"before moving on. Ends your turn; their sentence arrives as their next message. Then either accept_chunk (it holds) or point " +
-			"at the flaw without writing the correct version and request again. Refused with a question or chunk request open, before " +
-			"teaching has started, for a node not in the plan or already compressed, and once Apply is proposed or started.",
+			"Ask the learner to compress a MILESTONE (with the nodes leading to it since the previous one) into ONE sentence in their own " +
+			"words — once its understanding has landed, before moving on. Ends your turn; their sentence arrives as their next message. " +
+			"Then either accept_chunk (nothing in it is wrong) or point at what is wrong without writing the correct version and request " +
+			"again. Refused with a question or chunk request open, before teaching has started, for a node that is not a milestone or is " +
+			"already compressed, and once Apply is proposed or started.",
 		parameters: requestChunkInputSchema,
 		executionMode: "sequential",
 		prepareArguments: (args: unknown) => healEncodedArguments(args, requestChunkInputSchema) as never,
@@ -117,7 +120,10 @@ export function requestChunkTool(ctx: ChunkToolContext, gate: ChunkGate): AgentT
 			// A re-request supersedes an unaccepted sentence (the rejection path).
 			gate.attempt = null;
 			const nodeTitle = record.tree?.nodes.find((n) => n.id === nodeId)?.title ?? nodeId;
-			return { content: [{ type: "text", text: CHUNK_REQUEST_ACK_TEXT }], details: { ok: true, nodeId, nodeTitle }, terminate: true };
+			// The nodes this chunk packs (the dock's "Packs:" line).
+			const titles = new Map(record.tree!.nodes.map((n) => [n.id, n.title]));
+			const covers = milestoneGroup(record.tree!, nodeId, gate.accepted).map((id) => titles.get(id) ?? id);
+			return { content: [{ type: "text", text: CHUNK_REQUEST_ACK_TEXT }], details: { ok: true, nodeId, nodeTitle, covers }, terminate: true };
 		},
 	};
 }
@@ -127,8 +133,9 @@ export function acceptChunkTool(ctx: ChunkToolContext, gate: ChunkGate): AgentTo
 		name: ACCEPT_CHUNK_TOOL,
 		label: ACCEPT_CHUNK_TOOL,
 		description:
-			"Save the learner's latest chunk sentence to their library — exactly as they wrote it — once it holds: correct, and carrying " +
-			"the node's load-bearing idea. The node's 'builds on' chunks become the new chunk's contents. Refused with no unaccepted sentence.",
+			"Save the learner's latest chunk sentence to their library — exactly as they wrote it — once it holds: nothing in it is wrong " +
+			"and it is about the idea — incomplete is fine. The 'builds on' chunks of the nodes it packs become the new chunk's contents. " +
+			"Refused with no unaccepted sentence.",
 		parameters: acceptChunkInputSchema,
 		executionMode: "sequential",
 		prepareArguments: (args: unknown) => healEncodedArguments(args ?? {}, acceptChunkInputSchema) as never,
@@ -141,7 +148,9 @@ export function acceptChunkTool(ctx: ChunkToolContext, gate: ChunkGate): AgentTo
 			let chunk: Chunk | undefined = existing;
 			if (!chunk) {
 				const library = new Set(ctx.chunkStore.list().map((c) => c.id));
-				const node = record.tree?.nodes.find((n) => n.id === attempt.details.nodeId);
+				// Shinka §6: the chunk contains what the nodes it packs build on.
+				const group = record.tree ? new Set(milestoneGroup(record.tree, attempt.details.nodeId, gate.accepted)) : new Set([attempt.details.nodeId]);
+				const buildsOn = [...new Set((record.tree?.nodes ?? []).filter((n) => group.has(n.id)).flatMap((n) => n.buildsOn ?? []))];
 				chunk = {
 					id: newChunkId(),
 					label: attempt.details.nodeTitle,
@@ -149,7 +158,7 @@ export function acceptChunkTool(ctx: ChunkToolContext, gate: ChunkGate): AgentTo
 					chatId: ctx.chatId,
 					nodeId: attempt.details.nodeId,
 					messageIds: chunkSpanMessageIds(record.messages, attempt.index),
-					contains: (node?.buildsOn ?? []).filter((id) => library.has(id)),
+					contains: buildsOn.filter((id) => library.has(id)),
 					createdAt: new Date().toISOString(),
 				};
 				ctx.chunkStore.create(chunk);

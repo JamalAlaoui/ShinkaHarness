@@ -5,6 +5,7 @@ import type { PlanToolResult, PlanTree } from "../../core/contracts.ts";
 import type { ChatStore, ChunkStore } from "../../core/ports.ts";
 import { createTree, PlanTreeError } from "../../core/plan-tree.ts";
 import { parseMermaidPlan } from "./mermaid-plan.ts";
+import { milestoneIds } from "../../core/chunks.ts";
 
 /** The binding-id reminder riding plan_init's slim content (owner,
  *  2026-10-09): plan_init is the exact moment the node ids become
@@ -69,11 +70,24 @@ const planInitInput = Type.Object({
 			{
 				description:
 					"Optional: the learner's earlier chunks (ids from list_chunks) each node builds on — shown to the learner as 'builds on' handles, " +
-					"and contained by the node's own chunk once it is saved. Omit nodes that build on none.",
+					"and contained by the chunk that packs the node once it is saved. Omit nodes that build on none.",
 			},
 		),
 	),
+	milestones: Type.Optional(
+		Type.Array(Type.String({ minLength: 1 }), {
+			description:
+				"Optional: the few node slugs where an idea closes and the learner compresses it into a chunk (typically 2–4). " +
+				"End nodes are always milestones; omit them freely.",
+		}),
+	),
 });
+
+/** Why a milestones declaration is invalid against the parsed map, or []
+ *  (exported for tests). */
+export function milestonesProblems(milestones: readonly string[], nodeIds: ReadonlySet<string>): string[] {
+	return milestones.filter((m) => !nodeIds.has(m)).map((m) => `milestones: "${m}" is not a node of this map`);
+}
 
 /** Why a buildsOn declaration is invalid against the parsed map and the
  *  library, or [] (exported for tests). */
@@ -103,9 +117,10 @@ export function planTools(ctx: PlanToolContext): Record<string, AgentTool<any>> 
 				"Call once right after the probe concludes, to present the map; re-call whenever the map is wrong (the new block replaces the old tree). " +
 				"A mermaid graph block (any direction): one node per line (`slug[Short Title]` — slugs are permanent lowercase ids: a-z, 0-9, hyphens/underscores), " +
 				"`-->` edges meaning 'from must be understood before to' (chains fine). 5–15 nodes: a map, not a syllabus — one reasoning step per node, compress. " +
-				"Every check you fire names the node it assesses via `nodeId`; where the lesson stands derives from those tags.",
+				"Every check you fire names the node it assesses via `nodeId`; where the lesson stands derives from those tags. " +
+				"Mark the few `milestones` where an idea closes — the learner compresses each into a chunk; end nodes always are.",
 			parameters: planInitInput,
-			execute: serverExecute("plan_init", planInitInput, async ({ mermaid, buildsOn }) => {
+			execute: serverExecute("plan_init", planInitInput, async ({ mermaid, buildsOn, milestones }) => {
 				const { chatId, chatStore } = ctx;
 				const record = chatStore.getChat(chatId);
 				if (!record) return { ok: false, error: `Chat not found: ${chatId}` };
@@ -127,8 +142,16 @@ export function planTools(ctx: PlanToolContext): Record<string, AgentTool<any>> 
 					);
 					if (problems.length > 0) return { ok: false, error: problems.join("\n") };
 				}
+				const nodeIds = new Set(parsed.plan.nodes.map((n) => n.id));
+				const milestoneProblems = milestonesProblems(milestones ?? [], nodeIds);
+				if (milestoneProblems.length > 0) return { ok: false, error: milestoneProblems.join("\n") };
+				const marked = new Set(milestones ?? []);
 				const byNode = new Map(declared.map((d) => [d.node, [...new Set(d.chunks)]]));
-				const nodes = parsed.plan.nodes.map((n) => (byNode.has(n.id) ? { ...n, buildsOn: byNode.get(n.id)! } : n));
+				const nodes = parsed.plan.nodes.map((n) => ({
+					...n,
+					...(byNode.has(n.id) ? { buildsOn: byNode.get(n.id)! } : {}),
+					...(marked.has(n.id) ? { milestone: true as const } : {}),
+				}));
 				try {
 					// createTree validates the structure (duplicate ids, missing
 					// edge endpoints, self-loops, cycles → PlanTreeError).
@@ -143,6 +166,8 @@ export function planTools(ctx: PlanToolContext): Record<string, AgentTool<any>> 
 							ok: true,
 							nodeIds: next.nodes.map((n) => n.id),
 							...(byNode.size > 0 ? { buildsOn: Object.fromEntries(byNode) } : {}),
+							// Shinka §6: where chunks form (declared + end nodes).
+							milestones: [...milestoneIds(next)],
 							reminder: PLAN_NODE_IDS_REMINDER,
 						}),
 						details: { ok: true, tree: next },
