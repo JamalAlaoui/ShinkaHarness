@@ -426,6 +426,18 @@ describe("Practice settings API and effective prompt loading", () => {
 		assert.ok(!view.practice.some((s: { path: string }) => s.path === "system-prompt.md"));
 	});
 
+	it("GET exposes the Mentor composition: the teaching base, mentor/ fragments, then its curated shared subset", async () => {
+		const response = await getPromptSegments();
+		const view = await response.json();
+		assert.deepEqual(view.mentor, effectivePromptSegments("mentor", readSettingsRecord()?.agent?.prompts ?? {}));
+		assert.deepEqual(view.mentor.map((s: { path: string }) => s.path), [
+			"system-prompt.md", "mentor/00-base.md", "mentor/10-doctrine.md",
+			"shared/10-voice.md", "shared/15-accuracy.md", "shared/16-mental-model.md", "shared/30-learner-files.md", "shared/35-side-conversations.md", "shared/40-formatting.md",
+		]);
+		assert.ok(allSegmentPaths().includes("mentor/10-doctrine.md"), "mentor segments are valid override targets");
+		assert.ok(effectivePromptSegments("teacher", {}).some((s) => s.path === "teacher/60-apply.md"), "the teacher composes the Apply proposal doctrine");
+	});
+
 	for (const segment of ["practice/00-base.md", "practice/10-doctrine.md"]) {
 		it(`${segment}: save, enable, disable, re-enable and delete recover defaults without changing other agents`, async () => {
 			const defaults = Object.fromEntries((["teacher", "prober", "practice"] as const).map((kind) => [kind, teacherAgent.composeInstructions(kind)]));
