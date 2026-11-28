@@ -9,6 +9,7 @@ import { isTurnRunning } from "./turn-liveness.ts";
 import { clearTurnFailure } from "./turn-runs.ts";
 import { discardChatDeliveries } from "./jobs.ts";
 import { sideChats } from "./side-chat.ts";
+import { emit } from "../core/events.ts";
 
 /**
  * Server-side chat entries for the transport layer (app/api/chats*,
@@ -168,6 +169,10 @@ function finishChatDeletion(chatId: string, mode: ChatDeleteMode): Extract<ChatD
 	// THE SYNC BLOCK — no awaits below (see the doc comment). Order:
 	// ledgers → jobs → the chat record.
 	const stats = deleteChatTraces(stores.graphStore, chatId, mode);
+	// Chunks follow the mode (Shinka §6): "this session never happened"
+	// takes its chunks too; preserve-graph keeps them (their span ids still
+	// resolve against the surviving provenance).
+	if (mode === "delete-nodes" && stores.chunkStore.deleteBySession(chatId) > 0) emit("chunks-changed", {});
 	const jobsRemoved = finishChatRecordDeletion(chatId);
 	return { ok: true, mode, stats, jobsRemoved, graphRevision: graphRevision() };
 }

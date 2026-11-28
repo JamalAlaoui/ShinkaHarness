@@ -1,6 +1,6 @@
 import { chainsForSelection, formatChainLine } from "@/src/core";
-import { newGraphContextMessage, type GraphContextPick } from "@/src/core";
-import { compactionInFlight, createChat, isTurnRunning, listChats, readSettingsRecord, stores, titleFromPrompt } from "@/src/server";
+import { newGraphContextMessage, type GraphContextChunkPick, type GraphContextPick } from "@/src/core";
+import { compactionInFlight, createChat, isTurnRunning, listChats, listResolvedChunks, readSettingsRecord, stores, titleFromPrompt } from "@/src/server";
 import type { ChatListItem } from "@/src/core";
 
 /** The session picker's list: record-derived summaries (phase, pending
@@ -60,13 +60,32 @@ export async function POST(req: Request) {
 					)
 					.slice(0, 64)
 			: [];
-	if (picks.length > 0) {
+	// Picked chunks (Shinka §6): ids only on the wire — resolved here against
+	// the live library; their propositions join the picks (problem targets).
+	const rawChunks = (body.graphContext as { chunks?: unknown } | undefined)?.chunks;
+	const chunkIds = Array.isArray(rawChunks) ? rawChunks.filter((id): id is string => typeof id === "string").slice(0, 64) : [];
+	const chunkPicks: GraphContextChunkPick[] = [];
+	if (chunkIds.length > 0) {
+		const library = new Map(listResolvedChunks().map((c) => [c.id, c]));
+		const picked = new Set(picks.map((p) => p.id));
+		for (const id of new Set(chunkIds)) {
+			const chunk = library.get(id);
+			if (!chunk) continue;
+			chunkPicks.push({ id: chunk.id, label: chunk.label, sentence: chunk.sentence, propositionIds: chunk.propositions.map((p) => p.id) });
+			for (const p of chunk.propositions) {
+				if (picked.has(p.id)) continue;
+				picked.add(p.id);
+				picks.push({ id: p.id, name: p.name, statement: p.statement });
+			}
+		}
+	}
+	if (picks.length > 0 || chunkPicks.length > 0) {
 		const byId = new Map(stores.graphStore.readNodes().map((n) => [n.id, n]));
 		const pickedNodes = picks.map((p) => byId.get(p.id)).filter((n) => n !== undefined);
 		const chainLines = chainsForSelection(pickedNodes, stores.graphStore.readChains()).map((c) =>
 			formatChainLine(c, Object.fromEntries(byId)),
 		);
-		stores.chatStore.saveMessages(chat.id, [newGraphContextMessage(picks, chainLines)]);
+		stores.chatStore.saveMessages(chat.id, [newGraphContextMessage(picks, chainLines, chunkPicks)]);
 	}
 	return Response.json({ id: chat.id, title: chat.title });
 }

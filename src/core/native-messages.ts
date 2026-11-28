@@ -324,7 +324,17 @@ export interface GraphContextPick {
  *  to a user message by toLlmMessages like every marker); `details`
  *  feeds the transcript's collapsible GraphContextCard. No more seed
  *  text glued into the first prompt. */
-export function newGraphContextMessage(picks: readonly GraphContextPick[], chains: readonly string[]): LhMarkerMessage {
+/** One picked chunk of the graph-context marker (Shinka §6): the learner's
+ *  sentence as it stood at pick time, with the ids of the propositions it
+ *  packs (those ride the propositions list too, for problem targets). */
+export interface GraphContextChunkPick {
+	id: string;
+	label: string;
+	sentence: string;
+	propositionIds: string[];
+}
+
+export function newGraphContextMessage(picks: readonly GraphContextPick[], chains: readonly string[], chunks: readonly GraphContextChunkPick[] = []): LhMarkerMessage {
 	// IDS FIRST (owner round 9, 2026-10-05 — the mastery-trace contract):
 	// each proposition is introduced ONCE with its id, name, and statement;
 	// the problem tool's `target` field takes these ids (names normalize to
@@ -344,13 +354,20 @@ export function newGraphContextMessage(picks: readonly GraphContextPick[], chain
 	if (chains.length > 0) {
 		lines.push("", "Reasoning chains among them (premises → conclusion):", ...chains.map((c) => `- ${c}`));
 	}
+	if (chunks.length > 0) {
+		lines.push(
+			"",
+			"Chunks — the learner's own compressions (id — label: their sentence; packs: proposition ids):",
+			...chunks.map((c) => `- [${c.id}] ${c.label}: ${c.sentence}${c.propositionIds.length ? ` (packs: ${c.propositionIds.join(", ")})` : ""}`),
+		);
+	}
 	return {
 		id: newMessageId(),
 		role: "custom",
 		customType: "graph-context",
 		content: lines.join("\n"),
 		display: true,
-		details: { propositions: picks, chains },
+		details: { propositions: picks, chains, ...(chunks.length ? { chunks } : {}) },
 		timestamp: Date.now(),
 	};
 }
