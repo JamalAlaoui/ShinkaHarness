@@ -438,6 +438,14 @@ describe("Practice settings API and effective prompt loading", () => {
 		assert.ok(effectivePromptSegments("teacher", {}).some((s) => s.path === "teacher/60-apply.md"), "the teacher composes the Apply proposal doctrine");
 	});
 
+	it("hypercorrection (Shinka §7): the teacher confronts confident misses and revisits them; the prober does not", () => {
+		const teacher = teacherAgent.composeInstructions("teacher");
+		assert.match(teacher, /A confident miss is a belief, and it gets more than a repair/);
+		assert.match(teacher, /at the latest before you request the chunk of the milestone that step leads to/);
+		assert.match(teacher, /A confident wrong prediction is a belief he brings in, not a guess/);
+		assert.doesNotMatch(teacherAgent.composeInstructions("prober"), /A confident miss is a belief/);
+	});
+
 	it("chunks (Shinka §6): the teacher composes the chunk doctrine; prober and practice learn list_chunks", () => {
 		assert.ok(effectivePromptSegments("teacher", {}).some((s) => s.path === "teacher/25-chunks.md"));
 		const teacher = teacherAgent.composeInstructions("teacher");

@@ -99,9 +99,10 @@ Oakley's classic illusions are rereading, recognizing a solution, and feeling fa
 - **Apply's oral defense.** The learner defends their own real-world work after time away from the lesson (§4).
 - **Chunk compression.** Each milestone requires the learner to *produce* the compression in their own words, not recognize it (§6).
 - **Probe retrieval of old chunks.** Each new session retrieves earlier chunks relevant to the goal before planning builds on them (§6).
+- **Hypercorrection** (added 2026-11-29). A check missed with high confidence is treated as a belief, not a slip: the teacher has the learner say why it seemed right, names the wrong idea, shows where it breaks and teaches against it, then returns with a fresh check from another angle before the milestone's chunk. Confident wrong predictions are resolved the same way. Doctrine only (`teacher/20-teaching.md`, `teacher/28-predictions.md`); confident errors are high-yield to confront (Butterfield & Metcalfe 2001).
 
-**No further guards for now** (decided 2026-11-28). Two candidates were considered and deferred:
-- Calibration feedback that compares stated confidence with actual results.
+**No further guards for now** (decided 2026-11-28; hypercorrection above was added later). Two candidates were considered and deferred:
+- Calibration feedback that compares stated confidence with actual results (a learner-facing view; confident errors are also not remembered across sessions).
 - Teach-phase checks aimed at earlier steps rather than the one just read.
 
 They remain options for later.
