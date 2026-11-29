@@ -438,6 +438,19 @@ describe("Practice settings API and effective prompt loading", () => {
 		assert.ok(effectivePromptSegments("teacher", {}).some((s) => s.path === "teacher/60-apply.md"), "the teacher composes the Apply proposal doctrine");
 	});
 
+	it("mixed quizzing (Shinka §7): both agents learn the format rule; the teacher alone asks for his own example", () => {
+		const teacher = teacherAgent.composeInstructions("teacher");
+		const prober = teacherAgent.composeInstructions("prober");
+		for (const p of [teacher, prober]) {
+			assert.match(p, /### Choosing the format \(when you carry both\)/);
+			assert.match(p, /Free recall when he must produce it/);
+			assert.match(p, /When only one is armed, use it for everything/);
+		}
+		assert.match(teacher, /\*\*His own example\.\*\* .*At most one per stretch to a milestone/);
+		assert.doesNotMatch(prober, /His own example/);
+		assert.doesNotMatch(teacher, /every step, with `quiz`/);
+	});
+
 	it("hypercorrection (Shinka §7): the teacher confronts confident misses and revisits them; the prober does not", () => {
 		const teacher = teacherAgent.composeInstructions("teacher");
 		assert.match(teacher, /A confident miss is a belief, and it gets more than a repair/);
