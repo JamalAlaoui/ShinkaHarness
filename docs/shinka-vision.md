@@ -14,8 +14,8 @@ Two gaps motivate Shinka:
 ## 2. The pillars
 
 1. **Hands-on application.** The learning course ends in real work done outside the app (§4).
-2. **Barbara Oakley's *Learning How to Learn*.** Shinka draws on three of its main points:
-   - **Focused vs. diffuse thinking.** The interface encourages the switch from focused work to diffuse thinking (§5).
+2. **Barbara Oakley's *Learning How to Learn*.** Shinka draws on its main points:
+   - **Focused vs. diffuse thinking.** *Dropped* — Shinka does not offer breaks (§5).
    - **Chunking.** Compressed units of understanding protect working memory and carry knowledge across sessions (§6).
    - **Guarding against the illusion of competence.** The system makes sure progress is real, not just felt (§7).
 
@@ -63,18 +63,7 @@ In Apply, the learner completes a **real project outside the app** that ties the
 
 **Focused mode** is concentrated work along familiar paths. **Diffuse mode** is relaxed, background processing, where new connections and insight often arrive: on a walk, in the shower, in sleep. Learning works best when the learner alternates between them. Being stuck on a wrong approach (the *Einstellung* effect) is usually better broken by stepping away than by pushing harder.
 
-Shinka lets the teacher offer a **break** at the right moments.
-
-| Topic | Decision |
-| --- | --- |
-| Who may offer breaks | **Only the teacher.** The prober, practitioner and mentor do not offer breaks. |
-| Triggers | Two kinds. **Natural seams**: a completed plan node, and the transition from Teach to Apply. **Being stuck**: the teacher sees from the learner's answers and thinking that they are stuck, and offers a break instead of only more repair. Not time-based (no Pomodoro), and no learner-initiated break button. |
-| Presentation | An **offer the learner accepts**: a "Take a break" offer carrying a loose thought to take along. The break screen opens only when the learner accepts. |
-| The offer pauses teaching | The offer ends the teacher's turn. Teaching resumes only when the learner presses "I'm back" after the break, or chooses "Continue without break". |
-| The break screen | A surface covers and blurs the lesson. It shows the loose thought and an "I'm back" button. |
-| Returning | **Just resume.** No input, no recall prompt. |
-| What the teacher learns | Only a plain "continue" signal. Not whether the break was taken, and not how long it lasted. |
-| Setting | **Always on.** No setting; any offer can be declined. |
+**Dropped (2026-11-29).** Breaks were designed as teacher-offered pauses (at natural seams and when the learner is stuck) with a break screen and a loose thought to carry. While settling the details, the owner dropped the pillar as too intrusive on the learner's work: Shinka does not offer breaks. The learner steps away on their own terms; the Apply phase still builds in time away between teaching and assessment (§4).
 
 ## 6. Chunking
 
@@ -94,7 +83,6 @@ LearnHarness's graph stores objective propositions and reasoning chains. It reco
 | What it represents | **The learner's own achieved compression**, not objective content structure. This deliberately breaks LearnHarness's rule that the graph stores no learner state. |
 | When it forms | At a **milestone**: one of the few plan nodes (typically 2–4 per session) where an idea closes, marked by the teacher in the plan. Every end node is a milestone, so the last node always is. The chunk packs the milestone and the nodes leading to it since the previous milestone. The learner writes it **in one sentence, in their own words**, and the teacher checks it. *Adjusted after the first real run (2026-11-28): one chunk per node was too many — steps on the way to an idea are not chunks.* |
 | Judging the sentence | **Errors, not completeness.** A sentence holds when nothing in it is wrong and it is about the idea, even if it leaves out a condition or the why, runs long or spills into two sentences. The teacher may add one short line on what could sharpen it, but saves it. Only a wrong sentence (a false claim, a reversed relation, off the idea) is sent back: the teacher points at what is wrong without writing the correct version, repairs if needed, and the learner rewrites. Always saved in the learner's own words. *Adjusted after the first real run (2026-11-28): rejecting correct-but-incomplete sentences was too strict.* |
-| Order at a plan-node seam | **Compress first**, then the teacher may offer a break (§5). |
 | Nesting | Grows **organically across sessions**. When a new plan node builds on several earlier chunks, the new chunk contains them. There is no separate session-goal chunk and no post-Apply chunk. |
 | "Builds on" links | **Declared by the teacher in the plan.** The teacher reads the chunk library while planning and states, for each plan node, which earlier chunks it builds on. The links are visible in the plan diagram. |
 | Handles in lessons | When teaching builds on an earlier chunk, it appears as a "builds on: X" handle. Opening it is an **instant lookup**: the learner's sentence is shown immediately and can be unfolded to its propositions and chains. There is no retrieval gate, because a handle is usually opened in a moment of doubt. |
@@ -126,7 +114,6 @@ Shinka is a standalone project. Staying merge-compatible with upstream LearnHarn
 
 These follow from the decisions above and must be settled when the implementation plan is written:
 
-- **The Teach → Apply seam.** Both the teacher's Apply proposal and a break offer belong to this seam. Their order and combination are not decided.
-- **The final plan node.** Its chunk compression, a possible break offer and the Apply proposal all meet at the end of teaching. *Settled with the chunk implementation:* the last node is always a milestone (every end node is), and Apply is proposed only once its chunk is saved (`propose_apply` is refused while a chunk is open). Where a break offer fits is left for the breaks plan.
-- **Teacher stuck detection.** What counts as stuck, so that the teacher offers a break instead of more repair, needs doctrine wording.
+- **The Teach → Apply seam.** *Settled:* with breaks dropped (§5), the seam is the last milestone's chunk, then the Apply proposal.
+- **The final plan node.** Its chunk compression, a possible break offer and the Apply proposal all meet at the end of teaching. *Settled with the chunk implementation:* the last node is always a milestone (every end node is), and Apply is proposed only once its chunk is saved (`propose_apply` is refused while a chunk is open). Breaks were dropped (§5).
 - **The probe check of old chunks.** How the prober checks relevant chunks briefly, without lengthening the probe, needs doctrine wording. *Settled with the chunk implementation:* at most one question per goal-relevant chunk, folded into the probe's other questions where possible (`prober/10-probe-doctrine.md`).
