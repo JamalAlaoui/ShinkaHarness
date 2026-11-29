@@ -155,7 +155,7 @@ function quizDescription(delta: { name: "quiz" | "probe"; nodeId: boolean; types
 		"can show an explanation. Options-only: single-select or multi-select, plus an automatic 'I don't know' " +
 		"choice so the learner can signal a genuine gap instead of guessing. An always-present optional thinking " +
 		"field lets the learner attach his reasoning to ANY answer; it reaches you only when non-empty. " +
-		"No free-text answers — for non-graded questions use ask_user_question instead. " +
+		"No free-text answers — a graded free-text answer is the free-recall tool's job when you carry it; for non-graded questions use ask_user_question. " +
 		optionLetterDescription + " " +
 		(delta.types
 			? "Every call declares `type` — the question's role in the teaching cycle; the field's own description says when each kind fires. "
@@ -305,8 +305,8 @@ export function createProberTools(
 		searchAvailable: ctx.searchAvailable,
 	});
 	// Quizzing mechanics (owner 2026-09-27): free-recall swaps the probe
-	// quiz for the probe explain — one quizzing tool at a time, whichever
-	// the settings arm. ask stays always-on. The registry keys are the
+	// quiz for the probe explain; Mixed (the default, Shinka 2026-11-29)
+	// arms both. ask stays always-on. The registry keys are the
 	// PHASE names (probe/recall, owner 2026-10-09) — distinct from the
 	// teach tools so the schema boundary is visible to the model.
 	const mechanics = quizMechanics(enabled);
@@ -315,7 +315,9 @@ export function createProberTools(
 	// differently-typed literals makes the whole object's type a union —
 	// unusable as Record<string, AgentTool<any>> downstream).
 	const quizzing: Record<string, AgentTool<any>> =
-		mechanics === "free" ? { recall: probeExplainTool } : { probe: probeQuizTool };
+		mechanics === "free" ? { recall: probeExplainTool }
+			: mechanics === "choice" ? { probe: probeQuizTool }
+				: { probe: probeQuizTool, recall: probeExplainTool };
 	// healToolRecord (owner, 2026-10-09 — the whitehead generalization):
 	// the standard argument heal over the WHOLE registry — every tool,
 	// not just the one the latest wobble incident landed on.
@@ -427,14 +429,20 @@ export interface TeacherToolContext extends PlanToolContext {
  * future toggleables (question-tool variants, …) need no change here.
  * Absent/undefined = enabled — tests and old records see today's set.
  */
-/** The quizzing mechanics (owner 2026-09-27): `tools.explain === true` in
- *  the resolved settings ⇒ free-recall checks (explain armed, quiz dropped)
- *  — anything else ⇒ multiple choice, exactly today's set. Mechanics-
- *  managed, NOT individually toggleable: quiz/explain never pass through
- *  filterEnabledTools (the 2026-09-19 wedge ruling stands — a quiz-less
- *  prober collapses its assessment flow). */
-export function quizMechanics(enabled?: EnabledTools): "choice" | "free" {
-	return enabled?.explain === true ? "free" : "choice";
+/** The quizzing mechanics (owner 2026-09-27; Shinka "Mixed" 2026-11-29):
+ *  `tools.explain` in the resolved settings is TRI-STATE —
+ *    true      ⇒ free recall (explain armed, quiz dropped)
+ *    false     ⇒ multiple choice (an explicit choice — the settings UI
+ *                writes it when Multiple choice is picked)
+ *    absent    ⇒ MIXED, the default: both tools armed, the shared
+ *                question doctrine picks the format per question.
+ *  Mechanics-managed, NOT individually toggleable: quiz/explain never pass
+ *  through filterEnabledTools (the 2026-09-19 wedge ruling stands — a
+ *  quiz-less prober collapses its assessment flow). */
+export type QuizMechanics = "choice" | "free" | "mixed";
+export function quizMechanics(enabled?: EnabledTools): QuizMechanics {
+	const explain = enabled?.explain;
+	return explain === true ? "free" : explain === false ? "choice" : "mixed";
 }
 
 /** Strip the mechanics keys so filterEnabledTools can never drop the
@@ -450,13 +458,15 @@ export function createTeacherTools(
 	enabled?: EnabledTools,
 ): Record<string, AgentTool<any>> {
 	// Quizzing mechanics (owner 2026-09-27): free-recall swaps the teach
-	// quiz for the teach explain — one quizzing tool at a time, whichever
-	// the settings arm. ask stays always-on.
+	// quiz for the teach explain; Mixed (the default, Shinka 2026-11-29)
+	// arms both. ask stays always-on.
 	const mechanics = quizMechanics(enabled);
 	// Same widening as the prober's (see above) — the conditional spread of
 	// two differently-typed literals collapses into an unusable union type.
 	const quizzing: Record<string, AgentTool<any>> =
-		mechanics === "free" ? { explain: teachExplainToolFor(ctx) } : { quiz: teachQuizToolFor(ctx) };
+		mechanics === "free" ? { explain: teachExplainToolFor(ctx) }
+			: mechanics === "choice" ? { quiz: teachQuizToolFor(ctx) }
+				: { quiz: teachQuizToolFor(ctx), explain: teachExplainToolFor(ctx) };
 	// Chunks (Shinka §6): ONE turn gate shared by the chunk tools and
 	// propose_apply (an accept earlier in the turn opens the Apply proposal).
 	const chunkCtx = ctx.chunkStore ? { chatId: ctx.chatId, chatStore: ctx.chatStore, chunkStore: ctx.chunkStore, graphStore: ctx.graphStore } : null;

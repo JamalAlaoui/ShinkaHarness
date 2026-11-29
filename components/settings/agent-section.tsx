@@ -198,13 +198,24 @@ export function composeWorkerRequestConcurrency(
 	return { ok: true, settings: next };
 }
 
-/** The quizzing mechanics (owner 2026-09-27): a segmented control, not a
- *  toggle — exactly one mechanic is ever active. `explain: true` arms
- *  free-recall (explain in, quiz out); anything else is multiple choice.
- *  `quiz` itself is never written (mechanics-managed — see quizMechanics
- *  in agent/tools.ts). Pure — exported for tests. */
-export function composeQuizMechanics(agent: AgentSettings | undefined, mechanics: "choice" | "free"): AgentSettings {
-	return { ...agent, tools: { ...agent?.tools, explain: mechanics === "free" } };
+/** The quizzing mechanics (owner 2026-09-27; Mixed 2026-11-29): a
+ *  segmented control — exactly one mechanic is ever active. `explain` is
+ *  tri-state: true = Free recall, false = Multiple choice (explicit),
+ *  absent = Mixed (the default; both tools armed). `quiz` itself is never
+ *  written (mechanics-managed — see quizMechanics in agent/tools.ts).
+ *  Pure — exported for tests. */
+export type QuizMechanicsChoice = "choice" | "mixed" | "free";
+export function composeQuizMechanics(agent: AgentSettings | undefined, mechanics: QuizMechanicsChoice): AgentSettings {
+	if (mechanics !== "mixed") return { ...agent, tools: { ...agent?.tools, explain: mechanics === "free" } };
+	const { explain: _explain, ...rest } = agent?.tools ?? {};
+	const { tools: _tools, ...without } = agent ?? {};
+	return Object.keys(rest).length > 0 ? { ...without, tools: rest } : without;
+}
+
+/** The segmented control's value for stored settings (same tri-state). */
+export function quizMechanicsOf(agent: AgentSettings | undefined): QuizMechanicsChoice {
+	const explain = agent?.tools?.explain;
+	return explain === true ? "free" : explain === false ? "choice" : "mixed";
 }
 
 /** Compose the prober graph-tools toggle (wave 7): its own key in the
@@ -812,12 +823,12 @@ export function AgentSection({
 						</SettingsRow>
 					);
 				})()}
-				{/* The quizzing mechanic (owner 2026-09-27): segmented — exactly one
-				    of Multiple choice / Free recall is active; the choice swaps which
-				    quizzing tool BOTH agents carry (prober checks + teach checks).
-				    Persisted as agent.tools.explain; absent = Multiple choice. */}
+				{/* The quizzing mechanic (owner 2026-09-27; Mixed 2026-11-29):
+				    segmented — exactly one of Multiple choice / Mixed / Free recall
+				    is active; the choice sets which quizzing tools BOTH agents carry
+				    (prober checks + teach checks). Persisted as agent.tools.explain:
+				    false = Multiple choice, absent = Mixed (default), true = Free recall. */}
 				{(() => {
-					const free = agent?.tools?.explain === true;
 					return (
 						<SettingsRow
 							label="Quizzing"
@@ -825,8 +836,8 @@ export function AgentSection({
 							testid="quiz-mechanics-row"
 						>
 							<SettingsSegmentedControl label="Quizzing mechanics" testidPrefix="quiz-mechanics"
-								options={[{ value: "choice", label: "Multiple choice" }, { value: "free", label: "Free recall" }]}
-								value={free ? "free" : "choice"} onChange={(next) => onSectionChange(composeQuizMechanics(agent, next))} />
+								options={[{ value: "choice", label: "Multiple choice" }, { value: "mixed", label: "Mixed" }, { value: "free", label: "Free recall" }]}
+								value={quizMechanicsOf(agent)} onChange={(next) => onSectionChange(composeQuizMechanics(agent, next))} />
 						</SettingsRow>
 					);
 				})()}

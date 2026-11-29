@@ -17,6 +17,7 @@ import {
 	composeTool,
 	composeWorkerRequestConcurrency,
 	composeQuizMechanics,
+	quizMechanicsOf,
 	sectionedSegments,
 } from "../components/settings/agent-section.tsx";
 import { nextOverrides } from "../components/settings/keyboard-section.tsx";
@@ -463,5 +464,17 @@ describe("composeQuizMechanics (the segmented control's write)", () => {
 			assert.equal(after.tools?.research, false, "the research toggle carries verbatim");
 			assert.deepEqual(after.prompts, before.prompts, "the prompts map carries verbatim");
 		}
+	});
+
+	it("mixed (the default) removes explain; an emptied tools map goes away; the reader is tri-state", () => {
+		const mixed = composeQuizMechanics({ tools: { research: false, explain: true } } as AgentSettings, "mixed");
+		assert.deepEqual(mixed.tools, { research: false });
+		const bare = composeQuizMechanics({ tools: { explain: false }, prompts: { teacher: true } } as AgentSettings, "mixed");
+		assert.equal("tools" in bare, false);
+		assert.deepEqual(bare.prompts, { teacher: true });
+		assert.equal(quizMechanicsOf(undefined), "mixed");
+		assert.equal(quizMechanicsOf({ tools: { explain: false } } as AgentSettings), "choice");
+		assert.equal(quizMechanicsOf({ tools: { explain: true } } as AgentSettings), "free");
+		assert.equal(quizMechanicsOf(mixed), "mixed");
 	});
 });

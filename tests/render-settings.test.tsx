@@ -183,6 +183,19 @@ describe("AgentSection (thin SSR)", () => {
 		assert.ok(tagOf(render({ workerRequestConcurrency: 23 }), "input-worker-request-concurrency").includes('value="23"'));
 	});
 
+	it("Quizzing offers Multiple choice / Mixed / Free recall, with Mixed selected by default (Shinka 2026-11-29)", () => {
+		const html = renderToStaticMarkup(<AgentSection agent={undefined} models={undefined} graph={undefined} onSectionChange={() => true} onModelsChange={() => {}} />);
+		for (const v of ["choice", "mixed", "free"]) assert.ok(html.includes(`data-testid="quiz-mechanics-${v}"`), v);
+		assert.ok(html.indexOf("Multiple choice") < html.indexOf(">Mixed<") && html.indexOf(">Mixed<") < html.indexOf("Free recall"), "the order");
+		const selected = (agent: Parameters<typeof AgentSection>[0]["agent"]) => {
+			const out = renderToStaticMarkup(<AgentSection agent={agent} models={undefined} graph={undefined} onSectionChange={() => true} onModelsChange={() => {}} />);
+			return ["choice", "mixed", "free"].filter((v) => new RegExp(`data-testid="quiz-mechanics-${v}"[^>]*aria-(?:checked|pressed|selected)="true"|aria-(?:checked|pressed|selected)="true"[^>]*data-testid="quiz-mechanics-${v}"`).test(out));
+		};
+		assert.deepEqual(selected(undefined), ["mixed"]);
+		assert.deepEqual(selected({ tools: { explain: false } }), ["choice"]);
+		assert.deepEqual(selected({ tools: { explain: true } }), ["free"]);
+	});
+
 	it("renders the three model SLOT rows (slots-only, fix wave: unpicked reads —, no Default option)", () => {
 		const html = renderToStaticMarkup(<AgentSection agent={undefined} models={undefined} graph={undefined} onSectionChange={() => true} onModelsChange={() => {}} />);
 		for (const slot of ["strong", "cheap", "vision"]) {
