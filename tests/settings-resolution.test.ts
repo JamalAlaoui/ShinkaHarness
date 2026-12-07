@@ -270,6 +270,20 @@ describe("resolveSideQuestionSpec", () => {
 	it("is null with no model anywhere", () => { assert.equal(resolveSideQuestionSpec(undefined, null), null); });
 });
 
+describe("the novice role (Shinka explain mode)", () => {
+	it("draws from the cheap slot", () => {
+		const record = { version: 1, models: { strong: { model: { provider: "anthropic", id: "strong-1" } }, cheap: { model: { provider: "anthropic", id: "cheap-1" }, thinkingLevel: "low" } } } as UserSettings;
+		assert.deepEqual(resolveRoleSpec("novice", record), { provider: "anthropic", id: "cheap-1", thinkingLevel: "low" });
+	});
+	it("takes the agent.models.novice override field by field", () => {
+		const record = { version: 1, models: { cheap: { model: { provider: "anthropic", id: "cheap-1" }, thinkingLevel: "low" } }, agent: { models: { novice: { model: { provider: "anthropic", id: "other" } } } } } as UserSettings;
+		assert.deepEqual(resolveRoleSpec("novice", record), { provider: "anthropic", id: "other", thinkingLevel: "low" });
+	});
+	it("is undefined with no cheap slot and no override", () => {
+		assert.equal(resolveRoleSpec("novice", { version: 1, models: { strong: { model: { provider: "anthropic", id: "s" } } } } as UserSettings), undefined);
+	});
+});
+
 describe("the graph channel gates (the wave's seam honoring)", () => {
 	it("WRITE channel (extraction): dies with the master switch — the ONLY graph setting since wave 7", () => {
 		assert.equal(extractionEnabled({ enabled: true }), true);

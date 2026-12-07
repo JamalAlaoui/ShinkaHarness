@@ -57,6 +57,9 @@ export const BACKGROUND_MODEL_ROLES = [
 	// (agent.models.sideQuestion). The role itself runs in the foreground,
 	// despite the list's name.
 	"sideQuestion",
+	// The explain mode's novice (Shinka): runs in the foreground inside a
+	// practice turn; listed here for the settings.json override only.
+	"novice",
 ] as const;
 
 export type BackgroundModelRole = (typeof BACKGROUND_MODEL_ROLES)[number];
@@ -336,6 +339,7 @@ export const ROLE_SLOT: Readonly<Record<ModelRole, ModelSlotName>> = {
 	visualMaker: "vision",
 	pdfReader: "vision",
 	sideQuestion: "strong", // the conversation chain, like prober/teacher (resolveSideQuestionSpec)
+	novice: "cheap", // the explain mode's novice (Shinka): asks and summarizes, never judges
 };
 
 /** General settings — app-level behavior. Version DISPLAY and plans login

@@ -58,7 +58,8 @@ export type ModelRole =
 	| "pdfReader"
 	| "extractor"
 	| "auditor"
-	| "sideQuestion";
+	| "sideQuestion"
+	| "novice";
 
 /**
  * The LIVE graph store (src/store/graph.ts) — owned by the app's extraction
