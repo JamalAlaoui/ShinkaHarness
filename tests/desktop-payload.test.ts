@@ -70,6 +70,7 @@ function withPayload(test: (fixture: {
 		write(path.join(STANDALONE, "src", "agent", "prompts", "teacher", "20-teaching.md"));
 		write(path.join(STANDALONE, "src", "agent", "prompts", "side-chat", "00-base.md"));
 		write(path.join(STANDALONE, "src", "agent", "prompts", "side-chat", "90-style.md"));
+		write(path.join(STANDALONE, "src", "agent", "prompts", "novice", "00-base.md"));
 		for (const file of ["jbig2.wasm", "openjpeg.wasm", "qcms_bg.wasm"]) write(path.join(STANDALONE, "node_modules", "pdfjs-dist", "wasm", file));
 		for (const file of ["worker.cjs", "split.cjs"]) write(path.join(STANDALONE, "src/server/local-stt", file));
 		for (const file of [
@@ -289,6 +290,7 @@ describe("desktop standalone payload", () => {
 		for (const asset of [
 			PROMPT,
 			path.join("src", "agent", "prompts", "side-chat", "90-style.md"),
+			path.join("src", "agent", "prompts", "novice", "00-base.md"),
 			...["jbig2.wasm", "openjpeg.wasm", "qcms_bg.wasm"].map((file) => path.join("node_modules", "pdfjs-dist", "wasm", file)),
 		]) withPayload(({ root, run }) => {
 			fs.rmSync(path.join(root, STANDALONE, asset));
