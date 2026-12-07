@@ -342,6 +342,17 @@ describe("persistent practice nudges", () => {
 		assert.match(prompt, /The learner may discard a problem without concluding it/);
 	});
 
+	it("composes the explain mode: rationed, relayed verbatim to the novice, concluded on the summary (Shinka)", () => {
+		const prompt = normalizeWhitespace(composeInstructions("practice"));
+		assert.match(prompt, /\| \*\*Explain\*\* \|/);
+		assert.match(prompt, /already come to mind in a recall demand this session, at most once or twice per session/);
+		assert.match(prompt, /When the learner asks to explain something to a novice, pose one regardless of the ration/);
+		assert.match(prompt, /An explanation goes to the novice through the `novice` tool/);
+		assert.match(prompt, /A request to you gets the hint ladder above, one rung/);
+		assert.match(prompt, /When the novice summarizes, the problem ends: conclude it in that same reply/);
+		assert.match(prompt, /An explain pose sets `mode` to explain and fills `noviceProfile`/);
+	});
+
 	it("aligns the conclude description with the canonical ack without changing outcomes or the runtime pause mechanism", async () => {
 		const tool = concludeTool(createPracticeGate(ctxOf(activeProblemRecord())));
 		const description = normalizeWhitespace(tool.description);
