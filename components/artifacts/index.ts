@@ -9,6 +9,7 @@ import { ToolCallCard } from "@/components/artifacts/tool-call-card";
 import { ProblemCard, ConcludeCard } from "@/components/practice-cards";
 import { ProjectBriefCard, ProjectVerdictCard, ProposeApplyCard } from "@/components/artifacts/apply-cards";
 import { AcceptChunkCard, RequestChunkCard } from "@/components/artifacts/chunk-cards";
+import { NoviceCard } from "@/components/artifacts/novice-card";
 
 /**
  * Artifact renderer registry — the extension point for tool-part UI.
@@ -56,6 +57,9 @@ export const artifactRenderers: Record<string, ComponentType<ArtifactPartProps>>
 	// the conclusion carries the outcome + verdict + the reveal.
 	problem: ProblemCard,
 	conclude: ConcludeCard,
+	// The explain mode's novice (Shinka, docs/shinka-vision.md §7): its
+	// reply or closing summary, from the result's details.
+	novice: NoviceCard,
 	// The prober's graph tools (wave 7): same quiet expandable card —
 	// collapsed one-liner (tool name + the session id for
 	// list_propositions), the tool's own compact row-per-line output

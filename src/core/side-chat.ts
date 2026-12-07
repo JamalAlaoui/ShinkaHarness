@@ -24,6 +24,7 @@
 import { applyDecisionLine, lockActiveAt, PROJECT_ABANDONED_LINE, projectLockMarkdownBody, projectVerdictMarkdownBody } from "./apply.ts";
 import { PROJECT_LOCK_TOOL, PROJECT_VERDICT_TOOL } from "./contracts/apply.ts";
 import { ACCEPT_CHUNK_TOOL, REQUEST_CHUNK_TOOL } from "./contracts/chunks.ts";
+import { isNoviceResultDetails, NOVICE_TOOL } from "./novice.ts";
 import { attemptAcceptedBy, chunkAttemptLine, chunkRequestLine, chunkSavedLine } from "./chunks.ts";
 import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai";
 import type { ChatRecord, SideChatAnchor, SideChatMessage, SideChatThread } from "./contracts/chat.ts";
@@ -564,6 +565,9 @@ export function sideChatLessonDocument(messages: readonly LhMessage[]): string {
 				blocks.push(`### Chunk requested\n\n${chunkRequestLine(typeof title === "string" ? title : "")}`);
 			} else if (result.toolName === ACCEPT_CHUNK_TOOL) {
 				blocks.push(`### Chunk saved\n\n${chunkSavedLine(attemptAcceptedBy(messages, result.toolCallId)?.details.sentence ?? "")}`);
+			} else if (result.toolName === NOVICE_TOOL && isNoviceResultDetails(result.details)) {
+				// The explain mode's novice (Shinka): its reply or closing summary.
+				blocks.push(`### ${result.details.understood ? "Novice's summary" : "Novice"}\n\n${result.details.reply}`);
 			} else if (result.toolName === PRACTICE_CONCLUDE_TOOL) {
 				// Concluded: the shared engine reveals the committed solution.
 				const md = messageMarkdown(m, m.id, false, { messages, calls, failedOutputCalls: failedOutputs });

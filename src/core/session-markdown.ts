@@ -37,6 +37,7 @@ import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import { applyDecisionLine, lockActiveAt, PROJECT_ABANDONED_LINE, projectLockMarkdownBody, projectVerdictMarkdownBody } from "./apply.ts";
 import { PROJECT_LOCK_TOOL, PROJECT_VERDICT_TOOL, PROPOSE_APPLY_TOOL } from "./contracts/apply.ts";
 import { ACCEPT_CHUNK_TOOL, REQUEST_CHUNK_TOOL } from "./contracts/chunks.ts";
+import { isNoviceResultDetails, NOVICE_TOOL } from "./novice.ts";
 import { attemptAcceptedBy, chunkAttemptLine, chunkRequestLine, chunkSavedLine } from "./chunks.ts";
 
 /** The practice join context (owner-approved, 2026-10-06 export round):
@@ -178,6 +179,10 @@ function toolResultBody(result: ToolResultMessage, ctx?: MarkdownContext): { hea
 	}
 	if (result.toolName === PROPOSE_APPLY_TOOL) {
 		return { heading: "Apply proposed", body: ["The teacher proposed the Apply project."] };
+	}
+	// The explain mode's novice (Shinka): its reply, or its closing summary.
+	if (result.toolName === NOVICE_TOOL && isNoviceResultDetails(result.details)) {
+		return { heading: result.details.understood ? "Novice's summary" : "Novice", body: [result.details.reply] };
 	}
 
 	if (result.toolName === "ask_user_question") {
