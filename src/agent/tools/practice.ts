@@ -76,7 +76,32 @@ export function createPracticeGate(ctx: PracticeToolContext): PracticeGate {
 
 // ─── problem: the pose ───────────────────────────────────────────────────────
 
-export const problemInputObject = practiceProblemInputSchema;
+/** The NATIVE pose (Shinka explain mode): the shared fields plus the
+ *  fourth mode, `explain`, and the novice's profile. Plugin poses keep the
+ *  shared three-mode schema (practice-problems.ts) unchanged. */
+export const problemInputObject = Type.Object({
+	...practiceProblemInputSchema.properties,
+	mode: Type.Union(
+		[Type.Literal("recall"), Type.Literal("discrimination"), Type.Literal("composition"), Type.Literal("explain")],
+		{ description: "REQUIRED — the demand mode: recall, discrimination, composition, or explain (bare words, no quotes)." },
+	),
+	noviceProfile: Type.Optional(
+		Type.String({
+			description:
+				"REQUIRED for mode explain, FORBIDDEN otherwise — who the novice is, written to the novice in the second person: " +
+				"what they already know and what they have never met (e.g. \"You know basic C# but have never heard of dependency injection.\"). " +
+				"This is all the novice is told besides the learner's explanations.",
+		}),
+	),
+});
+
+/** Explain poses carry a novice profile; no other mode may. */
+export function noviceProfileProblems(input: { mode?: unknown; noviceProfile?: unknown }): string[] {
+	const profile = typeof input.noviceProfile === "string" ? input.noviceProfile.trim() : "";
+	if (input.mode === "explain" && !profile) return ["noviceProfile is required for mode explain — say who the novice is and what they already know"];
+	if (input.mode !== "explain" && input.noviceProfile !== undefined) return ["noviceProfile belongs to mode explain only — omit it for this mode"];
+	return [];
+}
 
 export type ProblemInput = Static<typeof problemInputObject>;
 
@@ -120,6 +145,8 @@ export function problemTool(
 			return { ...(healed as Record<string, unknown>), target: normalized } as never;
 		},
 		execute: async (_toolCallId, input) => {
+			const profileProblems = noviceProfileProblems(input);
+			if (profileProblems.length) return invalidInputResult("problem", profileProblems);
 			return admitPracticeProblem(gate, input, graphNodes) ?? problemResult();
 		},
 	};

@@ -137,6 +137,41 @@ describe("the practice tool gating law", () => {
 	});
 });
 
+// ── the explain mode's novice profile (Shinka) ───────────────────────────────
+
+describe("explain poses carry a novice profile, other modes may not", () => {
+	const EXPLAIN = { ...PROBLEM_INPUT, mode: "explain", noviceProfile: "You know basic arithmetic but have never met parity." } as const;
+
+	it("an explain pose with a profile acks and ends the turn", async () => {
+		const result = await problemTool(createPracticeGate(ctxOf([]))).execute("call_x", EXPLAIN as never);
+		assert.equal(result.isError, undefined);
+		assert.equal(result.terminate, true);
+	});
+
+	it("an explain pose WITHOUT a profile rejects and does NOT arm the gate", async () => {
+		const gate = createPracticeGate(ctxOf([]));
+		const result = await problemTool(gate).execute("call_x", { ...EXPLAIN, noviceProfile: "  " } as never);
+		assert.equal(result.isError, true);
+		assert.match((result.details as { problems: string[] }).problems[0]!, /noviceProfile is required for mode explain/);
+		assert.equal(gate.problemActive, false);
+	});
+
+	it("a profile on another mode rejects", async () => {
+		const result = await problemTool(createPracticeGate(ctxOf([]))).execute("call_x", { ...PROBLEM_INPUT, noviceProfile: "You know nothing." } as never);
+		assert.equal(result.isError, true);
+		assert.match((result.details as { problems: string[] }).problems[0]!, /noviceProfile belongs to mode explain only/);
+	});
+
+	it("the plugin pose schema keeps the three shared modes (explain is native only)", async () => {
+		const { practiceProblemInputSchema } = await import("../src/core/practice-problems.ts");
+		const { problemInputObject } = await import("../src/agent/tools/practice.ts");
+		const modes = (schema: { properties: { mode: { anyOf: { const: string }[] } } }) => schema.properties.mode.anyOf.map((m) => m.const);
+		assert.deepEqual(modes(practiceProblemInputSchema as never), ["recall", "discrimination", "composition"]);
+		assert.deepEqual(modes(problemInputObject as never), ["recall", "discrimination", "composition", "explain"]);
+		assert.equal("noviceProfile" in (practiceProblemInputSchema as { properties: object }).properties, false);
+	});
+});
+
 // ── target validation (the mastery-trace contract, owner round 9) ──────────
 
 describe("target validation — names normalize to ids, unknowns reject", () => {
