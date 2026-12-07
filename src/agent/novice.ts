@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { PATHS } from "../../config.ts";
+import type { Usage } from "@earendil-works/pi-ai";
 import { parseNoviceReply, type NoviceExchange } from "../core/novice.ts";
 import type { SideModelTurn } from "../core/side-chat.ts";
 import type { PiEngine } from "./models.ts";
@@ -53,8 +54,8 @@ export function noviceTurns(exchanges: readonly NoviceExchange[], latest: { text
 }
 
 export type NoviceCallResult =
-	| { ok: true; reply: string; understood: boolean }
-	| { ok: false; error: string };
+	| { ok: true; reply: string; understood: boolean; usage?: Usage }
+	| { ok: false; error: string; usage?: Usage };
 
 export async function runNovice(opts: {
 	engine: PiEngine;
@@ -72,9 +73,10 @@ export async function runNovice(opts: {
 		chatId: opts.chatId,
 		role: "novice",
 	});
-	if (result.outcome === "aborted") return { ok: false, error: "The novice's reply was stopped." };
-	if (result.outcome === "error") return { ok: false, error: result.errorMessage ?? "The novice's model call failed." };
+	const usage = result.usage ? { usage: result.usage } : {};
+	if (result.outcome === "aborted") return { ok: false, error: "The novice's reply was stopped.", ...usage };
+	if (result.outcome === "error") return { ok: false, error: result.errorMessage ?? "The novice's model call failed.", ...usage };
 	const parsed = parseNoviceReply(result.text);
-	if (!parsed.reply) return { ok: false, error: "The novice returned an empty reply." };
-	return { ok: true, ...parsed };
+	if (!parsed.reply) return { ok: false, error: "The novice returned an empty reply.", ...usage };
+	return { ok: true, ...parsed, ...usage };
 }

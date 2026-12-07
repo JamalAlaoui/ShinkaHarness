@@ -105,7 +105,7 @@ describe("runNovice on a faux engine", () => {
 	it("returns the question and sends only profile + explanations (no tools)", async () => {
 		const { engine, contexts } = engineReplying("What does 'register' mean here?");
 		const result = await runNovice({ engine, profile: "You know nothing about DI.", exchanges: [], latest: { text: "DI means you register services.", hasImages: false } });
-		assert.deepEqual(result, { ok: true, reply: "What does 'register' mean here?", understood: false });
+		assert.deepEqual({ ...result, usage: undefined }, { ok: true, reply: "What does 'register' mean here?", understood: false, usage: undefined });
 		assert.equal(contexts.length, 1);
 		const messages = contexts[0]!.messages as { role: string; content: unknown }[];
 		const system = messages.filter((m) => m.role === "system").map((m) => String(m.content)).join("\n");
@@ -117,7 +117,7 @@ describe("runNovice on a faux engine", () => {
 	it("recognizes the closing summary", async () => {
 		const { engine } = engineReplying("SUMMARY: The container builds my objects for me.");
 		const result = await runNovice({ engine, profile: "p", exchanges: [], latest: { text: "x", hasImages: false } });
-		assert.deepEqual(result, { ok: true, reply: "The container builds my objects for me.", understood: true });
+		assert.deepEqual({ ...result, usage: undefined }, { ok: true, reply: "The container builds my objects for me.", understood: true, usage: undefined });
 	});
 
 	it("an empty reply is a failure, not a silent pass", async () => {

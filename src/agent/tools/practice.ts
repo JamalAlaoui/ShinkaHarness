@@ -31,6 +31,7 @@ import type { LhMessage } from "../../core/native-messages.ts";
 import { concludeResult, invalidInputResult, problemResult } from "../tool-execute.ts";
 import { healEncodedArguments, healToolRecord } from "./heal.ts";
 import { listChunksTool, type ChunkToolContext } from "./chunks.ts";
+import { noviceTool, type NoviceToolContext } from "./novice.ts";
 
 
 /** The record-reading context the gates need (the plan-tools idiom). */
@@ -51,6 +52,9 @@ export interface PracticeToolContext {
 	/** The learner's chunk library (Shinka §6): list_chunks, always on (not
 	 *  behind the graph gate). Absent (tests) = absent. */
 	chunks?: Pick<ChunkToolContext, "chatStore" | "chunkStore" | "graphStore">;
+	/** The explain mode's novice (Shinka): the novice role's engine. Absent
+	 *  (tests) = no novice tool. */
+	novice?: Pick<NoviceToolContext, "engine">;
 }
 
 /** TURN-SCOPED GATE STATE (the BKT incident, 2026-10-05): the gates used
@@ -249,6 +253,7 @@ export function practiceTools(ctx: PracticeToolContext, gate: PracticeGate = cre
 		...(jobs ? { pdf: jobs.pdf! } : {}),
 		...(ctx.graph ? proberGraphTools(ctx.graph) : {}),
 		...(ctx.chunks ? { list_chunks: listChunksTool(ctx.chunks) } : {}),
+		...(ctx.novice ? { novice: noviceTool({ chatId: ctx.chatId, chatStore: ctx.chatStore, engine: ctx.novice.engine }) } : {}),
 		...(ctx.chatStore?.saveImageSnapshot
 			? { show_image: createShowImageTool({ chatId: ctx.chatId, chatStore: { saveImageSnapshot: ctx.chatStore.saveImageSnapshot.bind(ctx.chatStore) }, canAnnotate: false }) }
 			: {}),

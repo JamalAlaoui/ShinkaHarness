@@ -43,6 +43,7 @@ import { quizInputObject, quizInputProblems } from "../core/question-core.ts";
 import { QUESTION_TOOLS, TOGGLEABLE_TOOLS, type EnabledTools } from "../core/pending.ts";
 import type { PluginToolContext } from "../core/plugins.ts";
 import { toLlmMessages, nativeInputCause, PRACTICE_PROBLEM_TOOL } from "../core/native-messages.ts";
+import { NOVICE_TOOL } from "../core/novice.ts";
 import type { ChatGPTRequestCycle } from "./chatgpt-request-cycle.ts";
 import { usageWasAdmitted } from "./subscription-request-cycle.ts";
 import { PluginQuestionLedger, type NativePluginQuestionContribution } from "./plugin-question-tools.ts";
@@ -213,6 +214,7 @@ function makeQuestionStopper(kind: AgentKind) {
 	}): boolean => {
 		const questionCalled = new Set<string>();
 		const probeDoneCalled = new Set<string>();
+		const noviceCalled = new Set<string>();
 		for (const c of context.message.content) {
 			if (c.type !== "toolCall" || c.name === undefined || c.id === undefined) continue;
 			if (
@@ -223,9 +225,11 @@ function makeQuestionStopper(kind: AgentKind) {
 				questionCalled.add(c.id);
 			} else if (kind === "prober" && c.name === "probe_done") {
 				probeDoneCalled.add(c.id);
+			} else if (kind === "practice" && c.name === NOVICE_TOOL) {
+				noviceCalled.add(c.id);
 			}
 		}
-		if (questionCalled.size === 0 && probeDoneCalled.size === 0) return false;
+		if (questionCalled.size === 0 && probeDoneCalled.size === 0 && noviceCalled.size === 0) return false;
 		const resultsById = new Map(context.toolResults.map((result) => [result.toolCallId, result]));
 		const allQuestionsClean = questionCalled.size > 0 && [...questionCalled].every((id) => {
 			const result = resultsById.get(id);
@@ -235,7 +239,14 @@ function makeQuestionStopper(kind: AgentKind) {
 			const result = resultsById.get(id);
 			return result !== undefined && !result.isError && (result.details as { ok?: unknown } | null | undefined)?.ok !== false;
 		});
-		return allQuestionsClean || anyProbeDoneClean;
+		// The explain mode's novice (Shinka): a clean novice QUESTION waits for
+		// the learner like a pose; its closing summary does not (the expert
+		// concludes in the same reply).
+		const anyNoviceQuestion = [...noviceCalled].some((id) => {
+			const result = resultsById.get(id);
+			return result !== undefined && !result.isError && (result.details as { understood?: unknown } | null | undefined)?.understood !== true;
+		});
+		return allQuestionsClean || anyProbeDoneClean || anyNoviceQuestion;
 	};
 }
 

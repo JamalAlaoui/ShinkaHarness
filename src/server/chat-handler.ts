@@ -189,6 +189,17 @@ function resolveEngine(role: ModelRole): PiEngine | undefined {
 	return spec ? piEngineForSpec(spec, true, undefined, retentionForSlot(ROLE_SLOT[role])) : undefined;
 }
 
+/** The explain mode's novice engine (Shinka), resolved fresh per relay; a
+ *  string is the honest reason none is available. */
+async function noviceEngine(): Promise<PiEngine | string> {
+	const spec = resolveRoleSpec("novice", stores.settingsStore.readSettings());
+	if (!spec) return "no model is set in the cheap slot (Settings → Models).";
+	if (isSubscriptionProvider(spec.provider)) await refreshConnectionCatalog(spec.provider);
+	if (!providerKeyPresent(spec.provider)) return `the ${spec.provider} provider for the cheap slot is not connected.`;
+	try { return piEngineForSpec(spec, false, undefined, retentionForSlot("cheap")); }
+	catch { return "the cheap slot's model is unavailable."; }
+}
+
 /** Slot policy is independent of model overrides. Read fresh per operation,
  * including parked conversations, background loops and compaction. */
 function retentionForSlot(slot: ModelSlotName) {
@@ -810,6 +821,8 @@ export async function handleChatInput(
 						// The chunk library (Shinka §6): always on.
 						// Proposition names ride the graph-tools gate (map content).
 						chunks: { chatStore: stores.chatStore, chunkStore: stores.chunkStore, ...(graphToolsEnabled(effective) ? { graphStore: stores.graphStore } : {}) },
+						// The explain mode's novice (Shinka): the novice role, cheap slot.
+						novice: { engine: noviceEngine },
 					},
 					agentOpts,
 				)
