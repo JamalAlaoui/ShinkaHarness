@@ -94,6 +94,8 @@ Practice uses the same turn/persistence/recovery path, not a separate problem-se
 
 [`session-evidence.ts`](../src/core/session-evidence.ts) projects saved records in original order into `sessions`, `events` and `side_messages`; pose links use native positions within a session. It reads through compaction without replaying summaries, raw tool results, private commitments or duplicated side deliveries. [`session-query/`](../src/server/session-query/) rebuilds an in-memory SQLite projection for a query or scans the same projected text and displayed labels for a grep. Both use a disposable, time- and memory-bounded child. Grep is in source order, not relevance order, and returns SQL row coordinates. There is no output spill, index file, background backfill or graph write. Results distinguish skipped records from output truncation; neither an absent row nor a past outcome establishes current mastery.
 
+Shinka's own records use the same event kinds: chunk attempts (`work`) and saves (`chunk-saved`), the novice's replies (`tutor_text`, tool `novice`), project briefs (`problem`), Apply decisions (`learner_text`) and project endings (`passed`, `abandoned`). A lock's hidden checks are projected only from a clean `project_verdict`. The mentor gets neither session tool nor their prompt fragment.
+
 
 ### The Apply phase
 

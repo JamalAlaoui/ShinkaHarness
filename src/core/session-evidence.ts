@@ -10,6 +10,10 @@ import { readPluginProblemSnapshot, readPluginProblemSubmission, type PluginProb
 import { readPluginQuestionAnswer, readPluginQuestionCancellation, readPluginQuestionMessageAnnotation, type PluginQuestionAnnotationRead } from "./plugin-questions.ts";
 import { displayedOptionLetter, normalizeOptions, normalizeQuizType, type OptionOrder } from "./question-core.ts";
 import { parseQuestionInput } from "./tool-parts.ts";
+import { applyDecisionLine, PROJECT_ABANDONED_LINE, projectLockMarkdownBody, projectVerdictMarkdownBody } from "./apply.ts";
+import { PROJECT_LOCK_TOOL, PROJECT_VERDICT_TOOL } from "./contracts/apply.ts";
+import { ACCEPT_CHUNK_TOOL } from "./contracts/chunks.ts";
+import { isNoviceResultDetails, NOVICE_TOOL } from "./novice.ts";
 
 type SourcePosition = { messageId: string; messageIndex: number; partIndex: number; atMs: number | null };
 type EvidenceKind = "learner_text" | "tutor_text" | "question" | "answer" | "problem" | "work" | "outcome";
@@ -293,6 +297,10 @@ export function projectSessionEvidence(record: ChatRecord): SessionEvidence | nu
 	const events: SessionEvidenceEvent[] = [];
 	const resultEvents = new Map<number, SessionEvidenceEvent>();
 	let active: ActiveProblem | undefined;
+	// Shinka's records: the newest clean project lock, and the newest chunk
+	// attempt (the one an accept_chunk saves).
+	let project: { pose: SourcePosition; hiddenChecks: unknown } | undefined;
+	let attempt: { position: SourcePosition; sentence: string; nodeId?: string } | undefined;
 	for (const [index, m] of messages.entries()) {
 		if (m.role === "user") {
 			const content = typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content;
@@ -334,6 +342,32 @@ export function projectSessionEvidence(record: ChatRecord): SessionEvidence | nu
 					active = undefined;
 					continue;
 				}
+				if (call.block.name === PROJECT_LOCK_TOOL) {
+					// Only the learner-visible half. The hidden checks stay
+					// private until a clean verdict reveals them.
+					const args = obj(call.block.arguments);
+					const brief = projectLockMarkdownBody(args)?.join("\n\n");
+					project = { pose: call.position, hiddenChecks: args?.hiddenChecks };
+					if (brief) events.push({ ...call.position, ...toolMetadata(call), kind: "problem", text: brief });
+					continue;
+				}
+				if (call.block.name === PROJECT_VERDICT_TOOL) {
+					resultEvents.set(call.resultIndex, { ...position(call.result, call.resultIndex), ...toolMetadata(call), kind: "outcome", pose: project?.pose,
+						outcome: "passed", text: projectVerdictMarkdownBody(call.block.arguments, project?.hiddenChecks).join("\n\n") });
+					continue;
+				}
+				if (call.block.name === ACCEPT_CHUNK_TOOL) {
+					if (attempt) resultEvents.set(call.resultIndex, { ...position(call.result, call.resultIndex), ...toolMetadata(call), kind: "outcome",
+						pose: attempt.position, nodeId: attempt.nodeId, outcome: "chunk-saved", text: attempt.sentence });
+					continue;
+				}
+				if (call.block.name === NOVICE_TOOL) {
+					// The learner's forwarded explanation is already its own work row.
+					const details = call.result.details;
+					if (isNoviceResultDetails(details) && text(details.reply)) resultEvents.set(call.resultIndex, { ...position(call.result, call.resultIndex), ...toolMetadata(call),
+						kind: "tutor_text", pose: active?.pose.block.id === details.problemCallId ? active.pose.position : undefined, text: details.reply });
+					continue;
+				}
 				const savedProblem = obj(call.result.details)?.pluginProblem;
 				const plugin = call.block.name !== PRACTICE_PROBLEM_TOOL && savedProblem ? readPluginProblemSnapshot(savedProblem) ?? undefined : undefined;
 				const input = plugin?.input ?? (call.block.name === PRACTICE_PROBLEM_TOOL ? obj(call.block.arguments) : undefined);
@@ -360,6 +394,13 @@ export function projectSessionEvidence(record: ChatRecord): SessionEvidence | nu
 				const pose = active?.pose.block.id === details?.problemCallId ? active?.pose : undefined;
 				events.push({ ...position(m, index), kind: "outcome", outcome: "dismissed", dismissed: true, pose: pose?.position });
 				if (pose) active = undefined;
+			} else if (m.customType === "chunk-attempt" && text(details?.sentence)) {
+				attempt = { position: position(m, index), sentence: string(details?.sentence)!, nodeId: text(details?.nodeId) };
+				events.push({ ...attempt.position, kind: "work", text: attempt.sentence, context: text(details?.nodeTitle), nodeId: attempt.nodeId });
+			} else if (m.customType === "apply-decision" && typeof details?.start === "boolean") {
+				events.push({ ...position(m, index), kind: "learner_text", text: applyDecisionLine(details) });
+			} else if (m.customType === "project-abandoned") {
+				events.push({ ...position(m, index), kind: "outcome", outcome: "abandoned", text: PROJECT_ABANDONED_LINE, pose: project?.pose });
 			}
 		}
 	}
