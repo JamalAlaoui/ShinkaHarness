@@ -16,7 +16,7 @@ type CardPart = { input?: unknown; output?: unknown; state?: unknown; chunkAttem
 
 function Shell({ testid, title, aside, children }: { testid: string; title: string; aside?: string; children?: React.ReactNode }) {
 	return (
-		<div data-testid={testid} className="my-3 rounded-xl border bg-card/60 p-3">
+		<div data-testid={testid} className="rounded-xl border bg-card/60 p-3">
 			<div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
 				<DiamondIcon aria-hidden className="size-3.5 text-primary" />
 				<span className="min-w-0 truncate">{title}</span>
@@ -56,7 +56,7 @@ export function AcceptChunkCard({ part }: { part: CardPart }) {
 export function ChunkAttemptLine({ data }: { data: unknown }) {
 	const attempt = (data ?? {}) as Partial<ChunkAttemptDetails>;
 	return (
-		<div data-testid="chunk-attempt-line" className="my-3 flex justify-end">
+		<div data-testid="chunk-attempt-line" className="flex justify-end">
 			<div className="max-w-prose rounded-xl border border-border/60 bg-accent/40 px-3 py-2 text-sm">
 				<span className="mr-1.5 inline-flex items-center gap-1 font-ui text-[11px] uppercase tracking-wide text-muted-foreground">
 					<DiamondIcon aria-hidden className="size-2.5" /> Chunk

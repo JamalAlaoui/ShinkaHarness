@@ -15,7 +15,7 @@ export function NoviceCard({ part }: { part: { state?: unknown; output?: unknown
 	const state = typeof part.state === "string" ? part.state : "";
 	if (state === "input-available" || state === "input-streaming") {
 		return (
-			<div data-testid="novice-card-pending" className="my-1 flex items-center gap-2 px-1 text-sm text-muted-foreground">
+			<div data-testid="novice-card-pending" className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
 				<UserRoundIcon aria-hidden className="size-3.5" /> The novice is reading your explanation…
 			</div>
 		);
@@ -23,7 +23,7 @@ export function NoviceCard({ part }: { part: { state?: unknown; output?: unknown
 	if (state !== "output-available" || !isNoviceResultDetails(part.output)) return null;
 	const { reply, understood } = part.output;
 	return (
-		<div data-testid="novice-card" className="lh-card-enter my-1 rounded-xl border bg-card p-4">
+		<div data-testid="novice-card" className="lh-card-enter rounded-xl border bg-card p-4">
 			<div className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
 				<UserRoundIcon aria-hidden className="size-3.5 text-primary" />
 				{understood ? "Novice's summary" : "Novice"}

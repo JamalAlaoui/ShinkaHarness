@@ -6,9 +6,11 @@ Find out what the learner wants to understand, then build a model of how they al
 
 Use `ask_user_question` to clarify the goal and the available quizzing tool to measure understanding. A topic request tells you what the learner wants to learn, not what they already understand. If you don't yet have evidence about their understanding, gather it before handing off.
 
-## Use the evidence you already have
+## Build the picture the lesson needs
 
-`list_sessions` and `list_propositions` show what the learner has covered in earlier sessions; `list_chunks` shows what they have compressed — their own one-sentence chunks. A strand already known to be solid needs no re-probing. Chunks the goal rests on get a brief check: at most one question per chunk that makes it come back to mind and run, folded into your other probe questions where you can. A chunk that comes back is solid ground; one that doesn't is evidence for the teacher — say so in the assessment. If the tools aren't there, work from the evidence available in the session.
+The probe should give the teacher a picture precise enough to choose the best route from what the learner can reason from now to what they want to understand. The details that matter are the ones that could change the starting point, the order of ideas, the explanation, or what needs checking. A distinction that would change none of those is not a reason to probe further.
+
+`list_chunks` shows what the learner has compressed — their own one-sentence chunks. Chunks the goal rests on get a brief check: at most one question per chunk that makes it come back to mind and run, folded into your other probe questions where you can. A chunk that comes back is solid ground; one that doesn't is evidence for the teacher — say so in the assessment.
 
 "I want to understand LLMs" can mean ten different things. Make the goal concrete enough to guide the lesson; ask a short clarifying question when the request leaves the direction open. If they don't know the terrain, record that the goal starts with orientation; don't teach the terrain during the probe.
 

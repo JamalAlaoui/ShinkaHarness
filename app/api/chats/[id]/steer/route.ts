@@ -18,9 +18,14 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
 	const chat = getChat(id);
 	if (!chat) return Response.json({ error: "unknown chat" }, { status: 404 });
 	if (sessionComplete(chat.messages)) return Response.json({ error: SESSION_COMPLETE_ERROR }, { status: 409 });
+	let body: { input?: unknown } | null;
+	try {
+		body = await request.json();
+	} catch {
+		return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+	}
 	let input;
 	try {
-		const body = (await request.json()) as { input?: unknown };
 		input = parseUserSteerInput(body?.input);
 	} catch (err) {
 		if (err instanceof ChatInputError) return Response.json({ error: err.message }, { status: 400 });

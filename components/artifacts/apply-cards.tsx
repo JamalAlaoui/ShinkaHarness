@@ -37,7 +37,7 @@ type CardPart = { input?: unknown; output?: unknown; state?: unknown; toolCallId
 
 function Shell({ testid, icon, title, aside, children }: { testid: string; icon: React.ReactNode; title: string; aside?: React.ReactNode; children?: React.ReactNode }) {
 	return (
-		<div data-testid={testid} className="my-3 rounded-xl border bg-card/60 p-3">
+		<div data-testid={testid} className="rounded-xl border bg-card/60 p-3">
 			<div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
 				{icon}
 				<span className="min-w-0 truncate">{title}</span>

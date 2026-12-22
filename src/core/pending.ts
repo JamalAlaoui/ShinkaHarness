@@ -86,13 +86,15 @@ export const JOB_TOOLS = ["research", "demo", "visual"] as const;
  *  2026-09). */
 export const TOGGLEABLE_TOOLS = ["research", "demo", "visual", "pdf"] as const;
 
-/** The keys the settings WRITE side accepts in agent.tools: the plain
- *  toggleables PLUS the quizzing-mechanics switch (`explain` is tri-state:
+export const QUERY_SESSIONS_TOOL = "query_sessions";
+
+/** Writable agent.tools keys: the job toggles, the main-session memory
+ *  switch, and the quizzing-mechanics switch (`explain` is tri-state:
  *  true = free recall, false = multiple choice, absent = Mixed — both
  *  armed; see quizMechanics in agent/tools.ts; owner 2026-09-27, Mixed
  *  2026-11-29). `quiz` itself stays unwritable:
  *  mechanics-managed, never individually toggleable. */
-export const WRITABLE_TOOL_KEYS = [...TOGGLEABLE_TOOLS, "explain"] as const;
+export const WRITABLE_TOOL_KEYS = [...TOGGLEABLE_TOOLS, "explain", QUERY_SESSIONS_TOOL] as const;
 
 /** The resolved settings → factory seam shape (Platform wires chat-handler
  *  to pass this through from the settings record; storage and defaults are

@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { SurfaceRegion, usePageSurfaceBoundary, useSurfaceChromeStyle } from "./plugin-surfaces";
+import { RightPanelRegion, RightPanelRevealButton } from "./right-panel";
 import { Conversation, ConversationContent, ConversationEmptyState } from "@/components/ai-elements/conversation";
 import { Composer } from "@/components/composer";
 import { DictationBar, joinDictation, useDictation } from "@/components/dictation";
@@ -18,6 +19,7 @@ import { ChainTableOverlay } from "@/components/chain-table.tsx";
 import { ComposerActions, NodePickerControl } from "@/components/composer-actions";
 import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { SessionStarter } from "@/components/start-session";
+import type { CaptureClipboardSubmission } from "./plugin-submission-adapters";
 import type { ChatSettings, GraphSnapshot } from "@/src/core";
 import { ChunkPickContext } from "@/components/chunk-picker";
 
@@ -40,7 +42,7 @@ export type DraftPick = { id: string; name: string; statement: string };
 const DOCK = "mx-auto w-full max-w-[46rem] px-4";
 
 /**
- * Create, safely hand over the full opening text, then return a short
+ * Create, safely hand over the full opening draft, then return a short
  * /chat/<id> target. Storage/creation failures leave the caller's draft
  * intact. A per-composer starter reuses an already-created session on an
  * unchanged retry. The server stamps settings at birth; no settings PUT.
@@ -52,13 +54,15 @@ export async function startDraftSession(
 	picks?: readonly DraftPick[],
 	starter = new SessionStarter(),
 	settingsIdentity?: string,
+	files: readonly File[] = [],
+	signal?: AbortSignal,
 	/** The per-session Apply choice (Shinka): sent for teaching drafts only. */
 	apply?: boolean,
 	/** Picked chunks (Shinka §6): practice drafts only, ids resolved server-side. */
 	chunkIds?: readonly string[],
 ): Promise<string | null> {
 	const t = text.trim();
-	if (!t) return null;
+	if (!t && !files.length) return null;
 	// THE PICKS RIDE THE CREATE (owner round 10): a practice draft seeded
 	// from the pick bar creates its session WITH the graph context — the
 	// same contract as the home screen's practice send (the marker with
@@ -75,6 +79,8 @@ export async function startDraftSession(
 			: { title: t, ...(apply !== undefined ? { apply } : {}) },
 		fetchLike,
 		settingsIdentity,
+		files,
+		signal,
 	);
 }
 
@@ -101,7 +107,7 @@ export function DraftShell({
 	busy: boolean;
 	text: string;
 	onChange: (v: string) => void;
-	onSend: () => void;
+	onSend: (captureImages?: CaptureClipboardSubmission) => void;
 	startError?: boolean;
 	/** The practice draft (owner, 2026-10-04): ?mode=practice — the
 	 *  created session carries kind:"practice" and the copy changes
@@ -132,7 +138,9 @@ export function DraftShell({
 	const controller = useOptionalInteractionLayers();
 	const pathname = usePathname();
 	const bodyRef = useRef<HTMLDivElement>(null);
-	const surfaceTarget = usePageSurfaceBoundary({ active: pathname === "/chat/new", viewKey: "/chat/new", bodyRef });
+	const frameRef = useRef<HTMLDivElement>(null);
+	const panelRef = useRef<HTMLElement>(null);
+	const surfaceTarget = usePageSurfaceBoundary({ active: pathname === "/chat/new", viewKey: `/chat/new:${mode === "practice" ? "practice" : "teach"}`, bodyRef, frameRef, panelRef, panelView: ["draft", mode === "practice" ? "practice" : "teaching"] });
 	const chromeStyle = useSurfaceChromeStyle(surfaceTarget);
 	// Voice dictation (STT wave, 2026-09-17): finals append at the end of the
 	// draft text (via the parent's onChange — the truth lives there); the
@@ -155,13 +163,13 @@ export function DraftShell({
 	 * last finals land through onChange, THEN call the parent's send —
 	 * which reads its REF mirror, so the post-await timing of React's
 	 * re-render cannot eat the dictated tail. */
-	const handleSend = () => {
+	const handleSend = (captureImages?: CaptureClipboardSubmission) => {
 		if (dictation.active) {
 			// Failed transcription stays visible in the dictation bar, with the draft intact.
-			void dictation.finish().then(onSend, () => {});
+			void dictation.finish().then(() => onSend(captureImages), () => {});
 			return;
 		}
-		onSend();
+		onSend(captureImages);
 	};
 	/* Run end focuses the composer (owner, 2026-10-01): the hands are on
 	 * the keyboard from the stop — falling edge of `active` only. */
@@ -183,17 +191,18 @@ export function DraftShell({
 		 * (the only pointer-events-auto spot), the empty state carrying the
 		 * orientation. The chain picker then owns the column top exactly
 		 * like the graph view's — no stacked bars. */
-		<div className="relative flex h-dvh">
+		<div ref={frameRef} data-page-frame="" className="flex h-dvh min-w-0">
+			<div className="relative flex min-w-0 flex-1">
 			{/* Window-drag strip — deliberately FIRST in the DOM (the mask
 			    law: no-drag subtraction resolves by DOM order, so every
 			    carved control later in the tree subtracts correctly). */}
 			<div className="lh-drag absolute inset-x-0 top-0 h-13" aria-hidden="true" />
 			<div className="flex min-w-0 flex-1 flex-col">
-				<div ref={bodyRef} className="relative flex min-h-0 flex-1">
+				<div ref={bodyRef} data-page-main-body="" className="relative flex min-h-0 flex-1">
 					{/* The pointer-events pattern (953b22b): the sticky wrapper is
 					    pointer-events-none so nothing here blocks the empty-state
 					    area; the blob and the stats row re-enable it themselves. */}
-					<div className="pointer-events-none sticky bottom-0 mt-auto w-full">
+					<div className="pointer-events-none sticky bottom-0 mt-auto min-w-0 flex-1">
 						<Conversation className="h-full min-w-0 flex-1" initial="instant">
 							<ConversationContent className="min-h-full gap-0 p-0">
 								<ConversationEmptyState
@@ -218,7 +227,8 @@ export function DraftShell({
 								{startError && <p role="alert" className="pointer-events-auto mb-2 text-sm text-destructive">{OPENING_PROMPT_FAILURE}</p>}
 								<div data-attachment-composer="" className="pointer-events-auto overflow-hidden rounded-2xl border bg-card shadow-lg">
 									<Composer
-										busy={busy}
+										busy={false}
+										starting={busy}
 										value={text}
 										onChange={onChange}
 										onSend={handleSend}
@@ -235,16 +245,14 @@ export function DraftShell({
 									/>
 								</div>
 								<StatsBar
-									dictationSlot={<DictationBar dictation={dictation} />}
+									dictationSlot={<DictationBar dictation={dictation} disabled={busy} />}
 									turns={[]}
 									leadingSlot={leading}
 								/>
 							</div>
 						</div>
 					</div>
-					<SurfaceRegion target={surfaceTarget}>
-						<div className="contents pointer-events-auto">{overlay}</div>
-					</SurfaceRegion>
+					<SurfaceRegion target={surfaceTarget}>{overlay}</SurfaceRegion>
 				</div>
 			</div>
 			{/* The floating reopen toggle — pointer-events-none except the
@@ -254,7 +262,10 @@ export function DraftShell({
 				<div className="pointer-events-auto">
 					<SidebarToggle />
 				</div>
+				<RightPanelRevealButton target={surfaceTarget} floating />
 			</header>
+			</div>
+			<RightPanelRegion regionRef={panelRef} />
 		</div>
 	);
 }
@@ -276,7 +287,8 @@ export function NewSession({ initialConfigured, mode = "teach", applyDefault = t
 		setText(v);
 	};
 	const [busy, setBusy] = useState(false);
-	const startingRef = useRef(false);
+	const startingRef = useRef<AbortController | null>(null);
+	useLayoutEffect(() => () => startingRef.current?.abort(), []);
 	const starterRef = useRef(new SessionStarter());
 	const [startError, setStartError] = useState(false);
 	// THE PICK BAR (owner round 10): the draft's lifted pick set + the
@@ -321,9 +333,11 @@ export function NewSession({ initialConfigured, mode = "teach", applyDefault = t
 	const { catalog, configured, zeroKeys } = useModelSetup(initialConfigured);
 	const [setupOpen, setSetupOpen] = useState(false);
 
-	const send = useCallback(() => {
+	const send = useCallback((captureImages?: CaptureClipboardSubmission) => {
+		if (startingRef.current) return;
 		const draft = textRef.current.trim();
-		if (!draft || startingRef.current) return;
+		const files = captureImages?.().files ?? [];
+		if (!draft && !files.length) return;
 		if (!configured) {
 			setSetupOpen(true);
 			return;
@@ -343,20 +357,22 @@ export function NewSession({ initialConfigured, mode = "teach", applyDefault = t
 			openModelPicker();
 			return; // The learner replaces it explicitly, then sends again.
 		}
-		startingRef.current = true;
+		const start = new AbortController();
+		startingRef.current = start;
 		setBusy(true);
 		setStartError(false);
 		void startDraftSession(draft, fetch, mode === "practice" ? "practice" : undefined, mode === "practice" ? picksRef.current : undefined,
-			starterRef.current, JSON.stringify(catalog?.slots.strong), mode === "practice" ? undefined : applyRef.current,
-			mode === "practice" ? [...chunkIdsRef.current] : undefined)
+			starterRef.current, JSON.stringify(catalog?.slots.strong), files, start.signal,
+			mode === "practice" ? undefined : applyRef.current, mode === "practice" ? [...chunkIdsRef.current] : undefined)
 			.then((target) => {
+				start.signal.throwIfAborted();
 				if (target) router.push(target);
-				else { startingRef.current = false; setBusy(false); }
+				else { startingRef.current = null; setBusy(false); }
 			})
 			.catch(() => {
-				startingRef.current = false;
+				startingRef.current = null;
 				setBusy(false);
-				setStartError(true);
+				if (!start.signal.aborted) setStartError(true);
 			});
 	}, [router, configured, zeroKeys, catalog, mode]);
 

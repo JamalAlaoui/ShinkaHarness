@@ -1,5 +1,6 @@
 import { Home } from "@/components/home";
-import { readSettingsRecord } from "@/src/server";
+import { ComposerModelDisplay } from "@/components/model-picker";
+import { firstComposerModel, readSettingsRecord } from "@/src/server";
 import { applyDefaultEnabled, resolveSettings, slotsConfigured } from "@/src/core";
 
 // Dynamic: the configured state is server-rendered into the page (the
@@ -18,6 +19,8 @@ export default function HomePage() {
 	const effective = resolveSettings(record ?? null);
 	const rendering = effective.graph.rendering;
 	return (
-		<Home initialConfigured={slotsConfigured(record?.models)} rendering={rendering} applyDefault={applyDefaultEnabled(effective)} />
+		<ComposerModelDisplay seed={firstComposerModel(record?.models)}>
+			<Home initialConfigured={slotsConfigured(record?.models)} rendering={rendering} applyDefault={applyDefaultEnabled(effective)} />
+		</ComposerModelDisplay>
 	);
 }
